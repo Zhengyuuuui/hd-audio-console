@@ -1326,7 +1326,6 @@ function ChatBody({
   const providerLabel = provider?.label || t("chat.providerLoading");
   const providerHint = provider?.hint || "";
   const canSend = !imageBusy && (input.trim().length > 0 || images.length > 0);
-  const localOptions = providerOptions.filter((option) => option.kind === "local");
   const onlineOptions = providerOptions.filter((option) => option.kind === "online");
   const mapItems = useMemo<ChatMapItem[]>(
     () =>
@@ -1418,11 +1417,6 @@ function ChatBody({
                     data-testid="chat-provider-menu"
                     onMouseDown={(event) => event.stopPropagation()}
                   >
-                    <div className="cx-provider-group-label">
-                      {t("chat.provider.groupLocal")}
-                    </div>
-                    {localOptions.map(renderProviderOption)}
-                    <div className="cx-provider-separator" aria-hidden="true" />
                     <div className="cx-provider-group-label">
                       {t("chat.provider.groupOnline")}
                     </div>

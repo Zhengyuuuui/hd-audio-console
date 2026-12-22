@@ -293,21 +293,12 @@ describe("ChatWindow", () => {
     fireEvent.click(screen.getByTestId("chat-provider"));
     expect(screen.getByTestId("chat-provider-menu")).toBeInTheDocument();
     expect(screen.getAllByTestId(/^chat-provider-option-/).map((node) => node.getAttribute("data-testid"))).toEqual([
-      "chat-provider-option-local",
       "chat-provider-option-deepseek",
     ]);
-    expect(screen.getByTestId("chat-provider-option-local")).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("chat-provider-option-deepseek")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("chat-provider-option-deepseek")).toHaveTextContent("deepseek-chat");
     expect(api.openSettings).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("chat-provider-option-local"));
-    await waitFor(() => expect(api.selectProvider).toHaveBeenCalledWith("local"));
-    await waitFor(() => expect(screen.getByTestId("chat-provider")).toHaveTextContent("本地 · Qwen3.5-2B-Q4_K_M"));
-    expect(screen.queryByTestId("chat-provider-menu")).not.toBeInTheDocument();
-    expect(api.openSettings).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId("chat-provider"));
     fireEvent.click(screen.getByTestId("chat-provider-option-deepseek"));
     await waitFor(() => expect(api.selectProvider).toHaveBeenCalledWith("deepseek"));
     await waitFor(() => expect(screen.getByTestId("chat-provider")).toHaveTextContent("在线 · deepseek-chat"));

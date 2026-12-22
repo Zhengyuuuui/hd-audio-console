@@ -87,6 +87,31 @@ fn main() {
             let log = state.log.clone();
             // Only the primary instance reaches setup; failed saves are logged.
             let _ = state.persist_initial_settings();
+
+            // Chat + screenshot build: migrate legacy settings that still
+            // enable the cut features (bundled local engine mode, the
+            // selection picker, quick process) back to the supported
+            // state once at startup, so a stale settings file cannot
+            // resurrect them. Normalization deliberately does not force
+            // this (unit tests construct local-mode stores directly).
+            {
+                let current = state.settings.get();
+                if current.provider.mode != "online"
+                    || current.picker.enabled
+                    || current.quick.enabled
+                {
+                    match state.settings.update_json(serde_json::json!({
+                        "provider": { "mode": "online" },
+                        "picker": { "enabled": false },
+                        "quick": { "enabled": false }
+                    })) {
+                        Ok(settings) => state.selection.apply_settings(&settings),
+                        Err(error) => {
+                            log.warn(&format!("startup feature clamp failed: {error}"))
+                        }
+                    }
+                }
+            }
             if let Err(error) =
                 notification_process_identity.and_then(|_| notification::initialize())
             {

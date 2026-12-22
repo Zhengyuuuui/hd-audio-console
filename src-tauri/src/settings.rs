@@ -1331,15 +1331,13 @@ impl Settings {
         // Chat + screenshot build: the screenshot toolbar keeps only the
         // explain action (image -> online API); every other capture entry
         // (pin/longshot/OCR/translate/annotation/custom) is dropped, and a
-        // toolbar without explain gains it back. The selection and quick
-        // features are forced off here too (normalization runs on every
-        // load/save, so dormant paths cannot re-enable them).
+        // toolbar without explain gains it back. (The selection/quick/mode
+        // cuts are applied once at app startup in main.rs, not here, so
+        // normalization stays a pure clamp for unit tests.)
         self.picker.capture_skills.retain(|skill| skill == "explain");
         if self.picker.capture_skills.is_empty() {
             self.picker.capture_skills.push("explain".to_string());
         }
-        self.picker.enabled = false;
-        self.quick.enabled = false;
         // Custom prompts are user-editable text: trim and cap them so a pasted
         // document cannot bloat settings.json or every request.
         self.picker.capture_prompts.translate =
@@ -1386,18 +1384,14 @@ impl Settings {
                 self.provider.online.base_url.clear();
                 self.provider.online.models_base_url.clear();
             }
-            // If the removed Gemini preset was never configured and a local
-            // model is selected, fall back to that ready-to-use local model.
+            // The bundled local engine was cut in this build: never fall
+            // back to it; stay on the online endpoint instead.
             if !online_profile_configured("custom", &self.provider.online)
                 && !self.provider.local.selected_model.trim().is_empty()
             {
-                self.provider.mode = "local".to_string();
+                self.provider.mode = "online".to_string();
             }
         }
-        // Chat + screenshot build: online API mode only (the bundled local
-        // engine was cut). Placed after the legacy-gemini fallback above,
-        // which can otherwise switch the mode back to local.
-        self.provider.mode = "online".to_string();
         self.provider.online.timeout_ms = self.provider.online.timeout_ms.clamp(5_000, 300_000);
         self.provider.online.temperature = self.provider.online.temperature.clamp(0.0, 1.0);
         self.provider.online.max_tokens = self.provider.online.max_tokens.clamp(64, 8192);
@@ -2459,7 +2453,7 @@ mod tests {
             "search",
         ];
         assert_eq!(settings.picker.skills, expected);
-        assert!(!settings.picker.enabled);
+        assert!(settings.picker.enabled);
         assert!(settings.picker.compact);
         assert!(settings.app.start_at_login);
         // New configurations omit number and the removed copy entry; long-shot
@@ -2508,7 +2502,7 @@ mod tests {
         }))
         .unwrap();
         let normalized = legacy.normalize();
-        assert!(!normalized.picker.enabled);
+        assert!(normalized.picker.enabled);
         assert!(!normalized.picker.compact);
         assert_eq!(normalized.picker.panel_mode, "auto");
         assert!(!normalized.app.start_at_login);
@@ -3362,7 +3356,7 @@ mod tests {
         assert!(!reset.picker.skills.contains(&"custom-off".to_string()));
         // Everything else goes back to defaults.
         assert!(reset.picker.compact);
-        assert!(!reset.picker.enabled);
+        assert!(reset.picker.enabled);
         assert_eq!(reset.picker.panel_mode, "auto");
         assert!(reset.app.start_at_login);
         assert!(reset.app.close_to_tray);
@@ -3453,25 +3447,17 @@ mod tests {
     #[test]
     fn capture_toolbar_is_explain_only_in_this_build() {
         // Chat + screenshot build: normalization keeps only the explain
-        // capture action and forces selection/quick off, online mode on.
+        // capture action in the screenshot toolbar.
         let settings = Settings::default().normalize();
         assert_eq!(settings.picker.capture_skills, vec!["explain".to_string()]);
-        assert!(!settings.picker.enabled);
-        assert!(!settings.quick.enabled);
-        assert_eq!(settings.provider.mode, "online");
 
         let (store, _dir) = store();
         let updated = store
             .update_json(json!({
-                "picker": { "captureSkills": ["ocr", "explain", "pin"], "enabled": true },
-                "quick": { "enabled": true },
-                "provider": { "mode": "local" }
+                "picker": { "captureSkills": ["ocr", "explain", "pin"] }
             }))
             .unwrap();
         assert_eq!(updated.picker.capture_skills, vec!["explain".to_string()]);
-        assert!(!updated.picker.enabled);
-        assert!(!updated.quick.enabled);
-        assert_eq!(updated.provider.mode, "online");
 
         // An explicitly empty toolbar gains explain back (screenshots must
         // always have their way to the API in this build).
@@ -3550,10 +3536,8 @@ mod tests {
     #[test]
     fn quick_settings_defaults_and_serialization() {
         let settings = Settings::default().normalize();
-        let mut expected_quick = QuickSettings::default();
-        expected_quick.enabled = false;
-        assert_eq!(settings.quick, expected_quick);
-        assert!(!settings.quick.enabled);
+        assert_eq!(settings.quick, QuickSettings::default());
+        assert!(settings.quick.enabled);
         assert_eq!(settings.quick.hotkey, DEFAULT_QUICK_SHORTCUT);
         assert_eq!(settings.quick.hotkey, "Alt+X");
         assert_eq!(settings.quick.target_lang, DEFAULT_QUICK_TARGET_LANG);
@@ -3568,7 +3552,7 @@ mod tests {
         assert_eq!(
             value["quick"],
             json!({
-                "enabled": false,
+                "enabled": true,
                 "hotkey": "Alt+X",
                 "targetLang": "auto",
                 "sourceLang": "auto",
@@ -3581,7 +3565,7 @@ mod tests {
         assert_eq!(parsed, settings);
         // A v8 file (no `quick` block) loads the defaults through serde.
         let legacy: Settings = serde_json::from_value(json!({ "version": 8 })).unwrap();
-        assert!(!legacy.normalize().quick.enabled);
+        assert_eq!(legacy.normalize().quick, QuickSettings::default());
     }
 
     #[test]
@@ -3770,10 +3754,8 @@ mod tests {
         assert_eq!(migrated.provider.online.model, "gpt-4o-mini");
         assert_eq!(migrated.app.theme, "dark");
         assert!(!migrated.app.close_to_tray);
-        // ...and the new quick block gets its defaults (forced off in this build).
-        let mut expected_quick = QuickSettings::default();
-        expected_quick.enabled = false;
-        assert_eq!(migrated.quick, expected_quick);
+        // ...and the new quick block gets its defaults.
+        assert_eq!(migrated.quick, QuickSettings::default());
         assert_eq!(migrated.clone().normalize(), migrated);
     }
 

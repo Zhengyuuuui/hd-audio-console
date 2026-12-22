@@ -2341,10 +2341,12 @@ pub fn chat_select_provider(
     if current.provider.mode == "local" {
         return json!({ "ok": true, "id": id });
     }
+    // The bundled local engine was cut in this build: selecting "local"
+    // keeps the current online service instead of switching modes.
     let patch = if id == "local" {
         json!({
             "provider": {
-                "mode": "local",
+                "mode": "online",
                 "onlineProfiles": profiles,
             }
         })
