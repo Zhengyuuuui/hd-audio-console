@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Used by build.rs to merge the process display name into TAURI_CONFIG.
+serde_json = "1"
 
 [dependencies]
 # `protocol-asset` exposes `asset_protocol_scope()` so recordings in a

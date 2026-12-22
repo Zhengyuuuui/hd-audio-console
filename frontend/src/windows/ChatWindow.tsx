@@ -233,21 +233,36 @@ function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <span className="cx-brand-mark" aria-hidden="true" style={{ width: size, height: size }}>
       <svg viewBox="0 0 32 32" role="presentation">
-        <rect width="32" height="32" rx="9" fill="#d81e1e" />
+        <defs>
+          <linearGradient id="hd-brand-bg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#7a94ae" />
+            <stop offset="0.55" stopColor="#58718b" />
+            <stop offset="1" stopColor="#2e4763" />
+          </linearGradient>
+        </defs>
+        <rect width="32" height="32" rx="9" fill="url(#hd-brand-bg)" />
+        <rect x="6.2" y="13.1" width="3.6" height="5.8" rx="1.3" fill="#ffffff" />
+        <path d="M11.2 13.3v5.4L17.2 21.6V10.4Z" fill="#ffffff" />
         <path
-          d="M9.5 13.5v-4h4M18.5 9.5h4v4M22.5 18.5v4h-4M13.5 22.5h-4v-4"
+          d="M19.2 13.2a3.4 3.4 0 0 1 0 5.6"
           fill="none"
-          stroke="#fffaf5"
-          strokeWidth="2.2"
+          stroke="#ffffff"
+          strokeWidth="2.1"
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
         <path
-          d="M16 12.4 19.6 16 16 19.6 12.4 16Z"
+          d="M20.5 11.3a5.8 5.8 0 0 1 0 9.4"
           fill="none"
-          stroke="#fffaf5"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
+          stroke="#ffffff"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <path
+          d="M21.9 9.3a8.2 8.2 0 0 1 0 13.4"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="2.1"
+          strokeLinecap="round"
         />
       </svg>
     </span>
