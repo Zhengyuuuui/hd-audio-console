@@ -1,9 +1,8 @@
-/* Translation service panel: mode segmented control (role=tab, aria-selected),
- * engine-derived service badge, and the online / local panels. Both panels
- * stay mounted while the other mode is hidden, so fetched model lists, custom
- * model mode and feedback survive toggling the mode (legacy DOM parity). */
-import { InfoBadge, PanelCard, SegmentedControl, type Tone } from "@/components/settings/ui";
-import { LocalPanel } from "@/components/settings/provider/LocalPanel";
+/* Model service panel: online API only (Base URL + Key + model). The bundled
+ * local engine mode was cut together with the other unused features; the
+ * backend also forces provider.mode to "online" during settings
+ * normalization, so this panel has no mode switch. */
+import { InfoBadge, PanelCard, type Tone } from "@/components/settings/ui";
 import { OnlinePanel } from "@/components/settings/provider/OnlinePanel";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useI18n } from "@/lib/i18n";
@@ -36,8 +35,6 @@ export function providerBadge(engine: EngineStatus): { tone: Tone; key: string }
 export function ProviderPanel({ hidden }: { hidden?: boolean }) {
   const form = useSettingsForm();
   const { t } = useI18n();
-  const mode: "online" | "local" =
-    form.settings?.provider.mode === "local" ? "local" : "online";
   const engine = form.state?.engine;
   const badge = engine ? providerBadge(engine) : null;
 
@@ -45,29 +42,6 @@ export function ProviderPanel({ hidden }: { hidden?: boolean }) {
     <div className="st-panel" data-panel="provider" aria-labelledby="workspace-title" hidden={hidden}>
       <PanelCard>
         <div className="st-provider-head">
-          <SegmentedControl
-            ariaLabel={t("settings.tabs.providerMode")}
-            mode="tab"
-            value={mode}
-            options={[
-              {
-                value: "online",
-                label: t("settings.mode.online"),
-                id: "mode-online",
-                data: { "data-mode": "online" },
-              },
-              {
-                value: "local",
-                label: t("settings.mode.local"),
-                id: "mode-local",
-                data: { "data-mode": "local" },
-              },
-            ]}
-            onChange={(next) => {
-              if (next === mode) return;
-              form.save({ provider: { mode: next } });
-            }}
-          />
           {badge ? (
             <InfoBadge
               id="provider-badge"
@@ -80,14 +54,9 @@ export function ProviderPanel({ hidden }: { hidden?: boolean }) {
         </div>
       </PanelCard>
 
-      <div id="provider-online" hidden={mode !== "online"}>
+      <div id="provider-online">
         <PanelCard>
           <OnlinePanel />
-        </PanelCard>
-      </div>
-      <div id="provider-local" hidden={mode !== "local"}>
-        <PanelCard>
-          <LocalPanel />
         </PanelCard>
       </div>
     </div>

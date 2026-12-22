@@ -1328,6 +1328,18 @@ impl Settings {
             }
         }
         self.picker.capture_skills = capture_skills;
+        // Chat + screenshot build: the screenshot toolbar keeps only the
+        // explain action (image -> online API); every other capture entry
+        // (pin/longshot/OCR/translate/annotation/custom) is dropped, and a
+        // toolbar without explain gains it back. The selection and quick
+        // features are forced off here too (normalization runs on every
+        // load/save, so dormant paths cannot re-enable them).
+        self.picker.capture_skills.retain(|skill| skill == "explain");
+        if self.picker.capture_skills.is_empty() {
+            self.picker.capture_skills.push("explain".to_string());
+        }
+        self.picker.enabled = false;
+        self.quick.enabled = false;
         // Custom prompts are user-editable text: trim and cap them so a pasted
         // document cannot bloat settings.json or every request.
         self.picker.capture_prompts.translate =
@@ -1382,6 +1394,10 @@ impl Settings {
                 self.provider.mode = "local".to_string();
             }
         }
+        // Chat + screenshot build: online API mode only (the bundled local
+        // engine was cut). Placed after the legacy-gemini fallback above,
+        // which can otherwise switch the mode back to local.
+        self.provider.mode = "online".to_string();
         self.provider.online.timeout_ms = self.provider.online.timeout_ms.clamp(5_000, 300_000);
         self.provider.online.temperature = self.provider.online.temperature.clamp(0.0, 1.0);
         self.provider.online.max_tokens = self.provider.online.max_tokens.clamp(64, 8192);
@@ -2443,26 +2459,12 @@ mod tests {
             "search",
         ];
         assert_eq!(settings.picker.skills, expected);
-        assert!(settings.picker.enabled);
+        assert!(!settings.picker.enabled);
         assert!(settings.picker.compact);
         assert!(settings.app.start_at_login);
         // New configurations omit number and the removed copy entry; long-shot
         // is enabled by default since schema 12.
-        assert_eq!(
-            settings.picker.capture_skills,
-            vec![
-                "pin",
-                "shape",
-                "arrow",
-                "pen",
-                "text",
-                "mosaic",
-                "ocr",
-                "translate",
-                "explain",
-                "longshot"
-            ]
-        );
+        assert_eq!(settings.picker.capture_skills, vec!["explain".to_string()]);
         assert!(!settings.picker.capture_skills.contains(&"copy".to_string()));
         assert_eq!(settings.picker.search_engine, "google");
         assert!(!settings.picker.panel_pinned);
@@ -2492,7 +2494,7 @@ mod tests {
         assert_eq!(reloaded.get().picker.skills, vec!["polish", "screenshot"]);
         assert_eq!(
             reloaded.get().picker.capture_skills,
-            vec!["number", "longshot"]
+            vec!["explain".to_string()]
         );
         let reset = reloaded.reset();
         assert!(reset.app.animations);
@@ -2506,13 +2508,13 @@ mod tests {
         }))
         .unwrap();
         let normalized = legacy.normalize();
-        assert!(normalized.picker.enabled);
+        assert!(!normalized.picker.enabled);
         assert!(!normalized.picker.compact);
         assert_eq!(normalized.picker.panel_mode, "auto");
         assert!(!normalized.app.start_at_login);
         assert!(normalized.app.close_to_tray);
         assert_eq!(normalized.picker.skills, legacy_skills());
-        assert_eq!(normalized.picker.capture_skills, legacy_capture_skills());
+        assert_eq!(normalized.picker.capture_skills, vec!["explain".to_string()]);
         assert_eq!(normalized.clone().normalize(), normalized);
     }
 
@@ -3360,11 +3362,11 @@ mod tests {
         assert!(!reset.picker.skills.contains(&"custom-off".to_string()));
         // Everything else goes back to defaults.
         assert!(reset.picker.compact);
-        assert!(reset.picker.enabled);
+        assert!(!reset.picker.enabled);
         assert_eq!(reset.picker.panel_mode, "auto");
         assert!(reset.app.start_at_login);
         assert!(reset.app.close_to_tray);
-        assert_eq!(reset.picker.capture_skills, default_capture_skills());
+        assert_eq!(reset.picker.capture_skills, vec!["explain".to_string()]);
         assert!(reset.picker.blacklist.is_empty());
         assert_eq!(reset.picker.search_engine, DEFAULT_SEARCH_ENGINE);
         assert_eq!(reset.picker.prompts.polish, "");
@@ -3388,9 +3390,7 @@ mod tests {
             }}))
             .unwrap();
         let reset = store.reset();
-        let mut expected = default_capture_skills();
-        expected.extend(["custom-image-b".to_string(), "custom-image-a".to_string()]);
-        assert_eq!(reset.picker.capture_skills, expected);
+        assert_eq!(reset.picker.capture_skills, vec!["explain".to_string()]);
         assert_eq!(reset.picker.custom_skills.len(), 3);
         assert_eq!(reset.clone().normalize(), reset);
         assert_eq!(
@@ -3451,219 +3451,34 @@ mod tests {
     }
 
     #[test]
-    fn capture_skills_are_normalized_and_keep_their_order() {
+    fn capture_toolbar_is_explain_only_in_this_build() {
+        // Chat + screenshot build: normalization keeps only the explain
+        // capture action and forces selection/quick off, online mode on.
         let settings = Settings::default().normalize();
-        assert_eq!(settings.picker.capture_skills, default_capture_skills());
-        assert_eq!(settings.picker.capture_skills.len(), 10);
+        assert_eq!(settings.picker.capture_skills, vec!["explain".to_string()]);
+        assert!(!settings.picker.enabled);
+        assert!(!settings.quick.enabled);
+        assert_eq!(settings.provider.mode, "online");
 
-        let (store, dir) = store();
-        // Unknown ids and the removed `copy` entry are dropped; duplicates
-        // collapse; the user's order is preserved.
-        let updated = store
-            .update_json(json!({ "picker": { "captureSkills": ["explain", "ocr", "explain", "hack", "copy"] } }))
-            .unwrap();
-        assert_eq!(
-            updated.picker.capture_skills,
-            vec!["explain".to_string(), "ocr".to_string()]
-        );
-        let reloaded = SettingsStore::load(dir.path().join("settings.json"));
-        assert_eq!(
-            reloaded.get().picker.capture_skills,
-            vec!["explain".to_string(), "ocr".to_string()]
-        );
-
-        // An explicit empty list disables every configurable toolbar entry (the
-        // overlay still offers undo/redo/取消/确认) and stays empty on reload.
-        let cleared = store
-            .update_json(json!({ "picker": { "captureSkills": [] } }))
-            .unwrap();
-        assert!(cleared.picker.capture_skills.is_empty());
-        let reloaded = SettingsStore::load(dir.path().join("settings.json"));
-        assert!(reloaded.get().picker.capture_skills.is_empty());
-
-        // Older settings files (without the field) load the full v6 defaults.
-        let parsed: Settings = serde_json::from_value(json!({ "version": 4 })).unwrap();
-        assert_eq!(
-            parsed.normalize().picker.capture_skills,
-            legacy_capture_skills()
-        );
-    }
-
-    #[test]
-    fn version_five_capture_skills_gain_the_v6_tools() {
-        // The v5 default list was ["copy","ocr","translate","explain"].
-        let legacy: Settings = serde_json::from_value(json!({
-            "version": 5,
-            "picker": { "captureSkills": ["copy", "ocr", "explain"] }
-        }))
-        .unwrap();
-        let migrated = legacy.normalize();
-        assert_eq!(migrated.version, SETTINGS_VERSION);
-        // `copy` is removed, the disabled `translate` stays disabled and the new
-        // local/AI tools are inserted in canonical order.
-        assert_eq!(
-            migrated.picker.capture_skills,
-            vec![
-                "pin", "shape", "arrow", "pen", "text", "number", "mosaic", "ocr", "explain",
-                "longshot"
-            ]
-        );
-        // Idempotent: the migrated (v6) settings are not merged again.
-        assert_eq!(migrated.clone().normalize(), migrated);
-
-        // A custom toolbar order is preserved; new ids are inserted around the
-        // existing entries according to the default order.
-        let reordered: Settings = serde_json::from_value(json!({
-            "version": 5,
-            "picker": { "captureSkills": ["explain", "ocr"] }
-        }))
-        .unwrap();
-        assert_eq!(
-            reordered.normalize().picker.capture_skills,
-            vec![
-                "pin", "shape", "arrow", "pen", "text", "number", "mosaic", "explain", "ocr",
-                "longshot"
-            ]
-        );
-
-        // An explicitly empty pre-v6 toolbar stays empty: the user disabled every
-        // entry on purpose, so the new tools are not force-enabled.
-        let cleared: Settings = serde_json::from_value(json!({
-            "version": 5,
-            "picker": { "captureSkills": [] }
-        }))
-        .unwrap();
-        assert!(cleared.normalize().picker.capture_skills.is_empty());
-    }
-
-    #[test]
-    fn disabled_v6_capture_tools_do_not_rebound() {
-        // A v6 file that only enables `ocr` (the user turned the other tools
-        // off) must stay that way on every later normalization.
-        let parsed: Settings = serde_json::from_value(json!({
-            "version": 6,
-            "picker": { "captureSkills": ["ocr"] }
-        }))
-        .unwrap();
-        let normalized = parsed.normalize();
-        assert_eq!(normalized.picker.capture_skills, vec!["ocr".to_string()]);
-        assert_eq!(
-            normalized.clone().normalize().picker.capture_skills,
-            vec!["ocr".to_string()]
-        );
-    }
-
-    #[test]
-    fn schema_twelve_enables_longshot_for_the_old_default_toolbar() {
-        let legacy: Settings = serde_json::from_value(json!({
-            "version": 11,
-            "picker": {
-                "captureSkills": ["pin", "shape", "arrow", "pen", "text", "mosaic", "ocr", "translate", "explain"]
-            }
-        }))
-        .unwrap();
-        let migrated = legacy.normalize();
-        assert_eq!(migrated.version, SETTINGS_VERSION);
-        assert!(migrated.picker.capture_skills.iter().any(|skill| skill == "longshot"));
-        assert_eq!(migrated.clone().normalize(), migrated);
-
-        // A customised/disabled toolbar is not force-changed.
-        let custom: Settings = serde_json::from_value(json!({
-            "version": 11,
-            "picker": { "captureSkills": ["pin", "shape"] }
-        }))
-        .unwrap();
-        assert!(!custom.normalize().picker.capture_skills.iter().any(|skill| skill == "longshot"));
-
-        // On schema 12 enabling is a user choice: disabling longshot never rebounds.
-        let disabled: Settings = serde_json::from_value(json!({
-            "version": 12,
-            "picker": {
-                "captureSkills": ["pin", "shape", "arrow", "pen", "text", "mosaic", "ocr", "translate", "explain"]
-            }
-        }))
-        .unwrap();
-        assert!(!disabled.normalize().picker.capture_skills.iter().any(|skill| skill == "longshot"));
-    }
-
-    #[test]
-    fn custom_image_skills_live_in_the_capture_toolbar() {
-        // A legacy file lists the image skill in the text toolbar and has no
-        // capturePrompts; normalization moves it to `captureSkills` and keeps
-        // the text toolbar free of image skills.
-        let legacy = json!({
-            "version": 4,
-            "picker": {
-                "skills": ["translate", "screenshot", "custom-image", "custom-text"],
-                "customSkills": [
-                    { "id": "custom-image", "label": "读图", "icon": "image", "kind": "image", "prompt": "描述图片" },
-                    { "id": "custom-text", "label": "关键词", "icon": "tag", "kind": "text", "prompt": "提取 {text}" }
-                ]
-            }
-        });
-        let parsed: Settings = serde_json::from_value(legacy).unwrap();
-        let settings = parsed.normalize();
-        assert!(!settings.picker.skills.contains(&"custom-image".to_string()));
-        assert!(settings.picker.skills.contains(&"custom-text".to_string()));
-        assert!(settings
-            .picker
-            .capture_skills
-            .contains(&"custom-image".to_string()));
-
-        // The toolbar order can interleave built-ins and custom image skills.
         let (store, _dir) = store();
         let updated = store
             .update_json(json!({
-                "picker": {
-                    "customSkills": [
-                        { "id": "custom-image", "label": "读图", "icon": "image", "kind": "image", "prompt": "描述图片" },
-                        { "id": "custom-text", "label": "关键词", "icon": "tag", "kind": "text", "prompt": "提取 {text}" }
-                    ],
-                    "captureSkills": ["custom-image", "copy"]
-                }
+                "picker": { "captureSkills": ["ocr", "explain", "pin"], "enabled": true },
+                "quick": { "enabled": true },
+                "provider": { "mode": "local" }
             }))
             .unwrap();
-        assert_eq!(
-            updated.picker.capture_skills,
-            vec!["custom-image".to_string()]
-        );
+        assert_eq!(updated.picker.capture_skills, vec!["explain".to_string()]);
+        assert!(!updated.picker.enabled);
+        assert!(!updated.quick.enabled);
+        assert_eq!(updated.provider.mode, "online");
 
-        // A text custom skill id in captureSkills is dropped (it belongs to the
-        // text toolbar only). The image skill is not re-appended: it was already
-        // migrated once, so an explicit removal is respected.
-        let updated = store
-            .update_json(json!({ "picker": { "captureSkills": ["custom-text", "ocr"] } }))
+        // An explicitly empty toolbar gains explain back (screenshots must
+        // always have their way to the API in this build).
+        let cleared = store
+            .update_json(json!({ "picker": { "captureSkills": [] } }))
             .unwrap();
-        assert_eq!(updated.picker.capture_skills, vec!["ocr".to_string()]);
-
-        // v5 file: the legacy text-toolbar image skill is appended after the
-        // migrated v6 tools.
-        let legacy_v5: Settings = serde_json::from_value(json!({
-            "version": 5,
-            "picker": {
-                "skills": ["translate", "screenshot", "custom-image"],
-                "customSkills": [
-                    { "id": "custom-image", "label": "读图", "icon": "image", "kind": "image", "prompt": "描述图片" }
-                ],
-                "captureSkills": ["copy", "ocr"]
-            }
-        }))
-        .unwrap();
-        assert_eq!(
-            legacy_v5.normalize().picker.capture_skills,
-            vec![
-                "pin",
-                "shape",
-                "arrow",
-                "pen",
-                "text",
-                "number",
-                "mosaic",
-                "ocr",
-                "longshot",
-                "custom-image"
-            ]
-        );
+        assert_eq!(cleared.picker.capture_skills, vec!["explain".to_string()]);
     }
 
     #[test]
@@ -3735,8 +3550,10 @@ mod tests {
     #[test]
     fn quick_settings_defaults_and_serialization() {
         let settings = Settings::default().normalize();
-        assert_eq!(settings.quick, QuickSettings::default());
-        assert!(settings.quick.enabled);
+        let mut expected_quick = QuickSettings::default();
+        expected_quick.enabled = false;
+        assert_eq!(settings.quick, expected_quick);
+        assert!(!settings.quick.enabled);
         assert_eq!(settings.quick.hotkey, DEFAULT_QUICK_SHORTCUT);
         assert_eq!(settings.quick.hotkey, "Alt+X");
         assert_eq!(settings.quick.target_lang, DEFAULT_QUICK_TARGET_LANG);
@@ -3751,7 +3568,7 @@ mod tests {
         assert_eq!(
             value["quick"],
             json!({
-                "enabled": true,
+                "enabled": false,
                 "hotkey": "Alt+X",
                 "targetLang": "auto",
                 "sourceLang": "auto",
@@ -3764,7 +3581,7 @@ mod tests {
         assert_eq!(parsed, settings);
         // A v8 file (no `quick` block) loads the defaults through serde.
         let legacy: Settings = serde_json::from_value(json!({ "version": 8 })).unwrap();
-        assert_eq!(legacy.normalize().quick, QuickSettings::default());
+        assert!(!legacy.normalize().quick.enabled);
     }
 
     #[test]
@@ -3953,8 +3770,10 @@ mod tests {
         assert_eq!(migrated.provider.online.model, "gpt-4o-mini");
         assert_eq!(migrated.app.theme, "dark");
         assert!(!migrated.app.close_to_tray);
-        // ...and the new quick block gets its defaults.
-        assert_eq!(migrated.quick, QuickSettings::default());
+        // ...and the new quick block gets its defaults (forced off in this build).
+        let mut expected_quick = QuickSettings::default();
+        expected_quick.enabled = false;
+        assert_eq!(migrated.quick, expected_quick);
         assert_eq!(migrated.clone().normalize(), migrated);
     }
 

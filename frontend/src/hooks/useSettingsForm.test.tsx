@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsWindow } from "@/windows/SettingsWindow";
@@ -54,42 +54,29 @@ afterEach(() => {
 });
 
 describe("settings window: boot and shell", () => {
-  it("loads state through get_state, lays out grouped navigation and opens on the overview", async () => {
+  it("loads state through get_state, lays out grouped navigation and opens on the model service", async () => {
     const { api } = await renderSettings();
     expect(api.callsOf("get_state")).toHaveLength(1);
 
-    for (const section of ["overview", "provider", "picker", "quick", "hotkey", "app", "about"]) {
+    for (const section of ["provider", "chat", "hotkey", "app", "about"]) {
       expect(screen.getByTestId(`nav-${section}`)).toBeInTheDocument();
     }
-    /* Navigation is grouped with visible labels. */
-    const nav = screen.getByRole("navigation");
-    expect(within(nav).getByText(zh("settings.nav.groupTranslate"))).toBeInTheDocument();
-    expect(within(nav).getByText(zh("settings.nav.groupSelection"))).toBeInTheDocument();
-    expect(within(nav).getByText(zh("settings.nav.groupApp"))).toBeInTheDocument();
-    const groupFor = (label: string) =>
-      within(nav).getByText(label).closest(".st-nav-group") as HTMLElement;
-    const translateGroup = groupFor(zh("settings.nav.groupTranslate"));
-    expect(within(translateGroup).getByTestId("nav-quick")).toBeInTheDocument();
-    expect(within(translateGroup).queryByTestId("nav-provider")).toBeNull();
-    const selectionGroup = groupFor(zh("settings.nav.groupSelection"));
-    expect(within(selectionGroup).getByTestId("nav-picker")).toBeInTheDocument();
-    expect(within(selectionGroup).queryByTestId("nav-hotkey")).toBeNull();
-    const appGroup = groupFor(zh("settings.nav.groupApp"));
-    for (const id of ["provider", "hotkey", "app", "about"]) {
-      expect(within(appGroup).getByTestId(`nav-${id}`)).toBeInTheDocument();
+    /* Chat + screenshot build: the other upstream sections are gone. */
+    for (const section of ["overview", "quick", "record", "notes", "picker", "tools"]) {
+      expect(screen.queryByTestId(`nav-${section}`)).toBeNull();
     }
-    expect(within(appGroup).getByTestId("nav-provider")).toHaveTextContent("模型服务");
+    expect(screen.getByTestId("nav-provider")).toHaveTextContent("模型服务");
 
     /* Only the active workspace panel is exposed; the rest stay mounted hidden. */
-    expect(visiblePanel("overview")).not.toHaveAttribute("hidden");
-    expect(visiblePanel("provider")).toHaveAttribute("hidden");
-    expect(document.getElementById("workspace-title")).toHaveTextContent(zh("settings.windowTitle"));
+    expect(visiblePanel("provider")).not.toHaveAttribute("hidden");
+    expect(document.querySelector('[data-panel="overview"]')).toBeNull();
+    expect(document.getElementById("workspace-title")).toHaveTextContent(zh("settings.card.services.title"));
     expect(screen.getByTestId("save-status")).toHaveAttribute("data-state", "idle");
     expect(screen.getByTestId("save-status")).toHaveTextContent(zh("settings.saveStatus.idle"));
 
     go("provider");
     expect(visiblePanel("provider")).not.toHaveAttribute("hidden");
-    expect(visiblePanel("overview")).toHaveAttribute("hidden");
+    expect(document.querySelector('[data-panel="overview"]')).toBeNull();
     expect(screen.getByTestId("provider-badge")).toHaveTextContent(zh("settings.provider.onlineReady"));
     expect(screen.getByTestId("provider-online-panel")).toBeInTheDocument();
     expect(api.callsOf("update_settings")).toHaveLength(0);
@@ -135,18 +122,15 @@ describe("settings window: boot and shell", () => {
     expect(visiblePanel).toBeDefined();
   });
 
-  it("switches sections through the nav buttons and overview shortcuts", async () => {
+  it("switches sections through the nav buttons", async () => {
     await renderSettings();
-    go("quick");
-    expect(visiblePanel("quick")).not.toHaveAttribute("hidden");
-    expect(screen.getByTestId("nav-quick")).toHaveAttribute("aria-current", "page");
+    go("chat");
+    expect(visiblePanel("chat")).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("nav-chat")).toHaveAttribute("aria-current", "page");
 
-    /* Overview shortcut opens the provider panel. */
-    go("overview");
-    const openButtons = screen.getAllByRole("button", { name: new RegExp(`^${zh("settings.action.open")}`) });
-    expect(openButtons.length).toBeGreaterThanOrEqual(3);
-    fireEvent.click(openButtons[0]);
+    go("provider");
     expect(visiblePanel("provider")).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("nav-provider")).toHaveAttribute("aria-current", "page");
   });
 
   it("disposes event subscriptions and timers on unmount", async () => {
@@ -168,17 +152,17 @@ describe("settings window: boot and shell", () => {
 describe("settings window: save state machine", () => {
   it("applies optimistic switches immediately, shows saving/saved and settles to idle", async () => {
     const { api } = await renderSettings();
-    go("picker");
+    go("app");
 
-    const compact = document.getElementById("picker-compact") as HTMLButtonElement;
-    expect(compact).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(compact);
+    const animations = document.getElementById("app-animations") as HTMLButtonElement;
+    expect(animations).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(animations);
 
     /* Optimistic update is visible before the IPC answer. */
-    expect(compact).toHaveAttribute("aria-checked", "false");
+    expect(animations).toHaveAttribute("aria-checked", "false");
     await waitFor(() => expect(api.callsOf("update_settings")).toHaveLength(1));
-    expect(lastUpdate(api)).toEqual({ picker: { compact: false } });
-    expect(api.state.settings.picker.compact).toBe(false);
+    expect(lastUpdate(api)).toEqual({ app: { animations: false } });
+    expect(api.state.settings.app.animations).toBe(false);
 
     await waitFor(() =>
       expect(screen.getByTestId("save-status")).toHaveAttribute("data-state", "saved")
@@ -190,46 +174,44 @@ describe("settings window: save state machine", () => {
     let fail = true;
     const { api } = await renderSettings({
       updateHook: (patch) => {
-        if (fail && (patch as { picker?: { compact?: boolean } }).picker?.compact === false) {
+        if (fail && (patch as { app?: { animations?: boolean } }).app?.animations === false) {
           return { ok: false, error: "disk full" };
         }
         return undefined;
       },
     });
-    go("picker");
-    const compact = document.getElementById("picker-compact") as HTMLButtonElement;
-    fireEvent.click(compact);
+    go("app");
+    const animations = document.getElementById("app-animations") as HTMLButtonElement;
+    fireEvent.click(animations);
 
     const toast = await screen.findByTestId("toast");
     expect(toast).toHaveTextContent(zh("settings.error.saveFailed", { error: "disk full" }));
     await waitFor(() => expect(screen.getByTestId("save-status")).toHaveAttribute("data-state", "error"));
-    /* State was refreshed from the backend: compact is true again. */
-    await waitFor(() => expect(compact).toHaveAttribute("aria-checked", "true"));
-    expect(api.state.settings.picker.compact).toBe(true);
+    /* State was refreshed from the backend: animations is true again. */
+    await waitFor(() => expect(animations).toHaveAttribute("aria-checked", "true"));
+    expect(api.state.settings.app.animations).toBe(true);
     expect(api.callsOf("get_state").length).toBeGreaterThanOrEqual(2);
 
     /* A later, successful save clears the error state. */
     fail = false;
-    fireEvent.click(compact);
+    fireEvent.click(animations);
     await waitFor(() =>
       expect(screen.getByTestId("save-status")).toHaveAttribute("data-state", "saved")
     );
-    expect(api.state.settings.picker.compact).toBe(false);
+    expect(api.state.settings.app.animations).toBe(false);
   });
 
   it("serializes saves and shows a single saved status after a burst of switches", async () => {
     const { api } = await renderSettings();
-    go("picker");
-    toggle("#picker-clipboard-fallback");
-    toggle("#picker-compact");
-    toggle("#picker-enabled");
+    go("app");
+    toggle("#app-animations");
+    toggle("#close-to-tray");
     await waitFor(() => expect(api.callsOf("update_settings").length).toBeGreaterThanOrEqual(1));
     await waitFor(() =>
       expect(screen.getByTestId("save-status")).toHaveAttribute("data-state", "saved")
     );
-    expect(api.state.settings.picker.clipboardFallback).toBe(false);
-    expect(api.state.settings.picker.compact).toBe(false);
-    expect(api.state.settings.picker.enabled).toBe(false);
+    expect(api.state.settings.app.animations).toBe(false);
+    expect(api.state.settings.app.closeToTray).toBe(false);
   });
 
   it("debounces text fields for 500ms, flushes on blur/Enter and trims the patch value", async () => {

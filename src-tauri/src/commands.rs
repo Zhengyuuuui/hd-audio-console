@@ -198,26 +198,10 @@ pub fn update_settings(
     if settings.capture.region_shortcut != previous_shortcut {
         sync_capture_hotkey(&app, &state, &settings);
     }
-    // Contract §3: a generic patch (settings page switch / recorded shortcut)
-    // must re-register the quick-translate hotkey exactly like
-    // `quick_set_hotkey` does.
-    if settings.quick.hotkey != previous.quick.hotkey
-        || settings.quick.enabled != previous.quick.enabled
-    {
-        sync_quick_hotkey(&app, &settings);
-    }
     if settings.chat.hotkey != previous.chat.hotkey
         || settings.chat.enabled != previous.chat.enabled
     {
         crate::chat::sync_hotkey(&app, &settings);
-    }
-    // Any recording setting change re-syncs the shortcut service (a no-op when
-    // the desired shortcut is already registered; a conflict is only logged).
-    if settings.record != previous.record {
-        crate::record::sync_hotkey(&app, &settings);
-    }
-    if settings.notes.hotkey != previous.notes.hotkey {
-        crate::notes::sync_hotkey(&app, &settings);
     }
     // The panel lives outside the settings window: push the resolved language
     // when the patch actually switched it (raw `system` may resolve the same).
@@ -286,22 +270,10 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     if settings.capture.region_shortcut != previous_shortcut {
         sync_capture_hotkey(&app, &state, &settings);
     }
-    // A reset also restores the default quick hotkey/enabled state.
-    if settings.quick.hotkey != previous.quick.hotkey
-        || settings.quick.enabled != previous.quick.enabled
-    {
-        sync_quick_hotkey(&app, &settings);
-    }
     if settings.chat.hotkey != previous.chat.hotkey
         || settings.chat.enabled != previous.chat.enabled
     {
         crate::chat::sync_hotkey(&app, &settings);
-    }
-    if settings.record != previous.record {
-        crate::record::sync_hotkey(&app, &settings);
-    }
-    if settings.notes.hotkey != previous.notes.hotkey {
-        crate::notes::sync_hotkey(&app, &settings);
     }
     if previous_language != settings.effective_language() {
         notify_quick_locale(&app, settings.effective_language());
@@ -345,14 +317,6 @@ fn sync_capture_hotkey(
         }
         _ => {}
     }
-}
-
-/// Keeps the quick-translate hotkey in sync when a generic settings patch (or a
-/// reset) changed `quick.hotkey` / `quick.enabled` outside `quick_set_hotkey`.
-/// The dedicated hotkey thread owns the registration, so this is a cheap no-op
-/// whenever nothing changed; failures are only logged (contract §3).
-fn sync_quick_hotkey(app: &AppHandle, settings: &crate::settings::Settings) {
-    crate::quicktranslate::sync_hotkey(app, settings);
 }
 
 fn online_profile_is_meaningful(profile: &crate::settings::OnlineSettings) -> bool {
