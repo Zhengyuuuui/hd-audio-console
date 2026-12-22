@@ -127,7 +127,16 @@ jobs:
         with:
           name: HDAudioConsole
           path: release
-      - run: node tests/smoke-windows.mjs
+      # runner 以管理员运行，WebView2 150 起会忽略管理员进程的 WEBVIEW2_* 环境变量，
+      # 测试要用的调试端口只能用机器级策略打开。只影响这台用完即弃的机器。
+      - name: Open the WebView2 debugging port
+        shell: pwsh
+        run: |
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name HDAudioConsole.exe -Value "--remote-debugging-port=9349"
+      - name: Smoke test
+        run: node tests/smoke-windows.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

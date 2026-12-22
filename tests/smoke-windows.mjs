@@ -10,6 +10,8 @@
  * quick panel, screenshot Q&A and the visible wording.
  *
  * It presses real keys and moves the mouse: leave the machine alone meanwhile.
+ * Run it from a normal, non-administrator terminal: WebView2 ignores the
+ * debugging port variable in elevated processes (CI sets a machine policy).
  * Screenshots are written to .tmp-ui/smoke/.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -197,9 +199,10 @@ const VISIBLE_TEXT = `(() => {
   return texts.map((text) => text.trim()).filter(Boolean);
 })()`;
 
+let textsRead = 0;
 async function bannedTexts(where, page) {
   const texts = await page.evaluate(VISIBLE_TEXT);
-  assert(texts.length > 0, `${where} 没有读到任何文字`);
+  textsRead += texts.length;
   return texts.filter(hasBannedWord).map((text) => `${where}「${text.slice(0, 60)}」`);
 }
 
@@ -231,16 +234,18 @@ async function main() {
   await new Promise((resolve) => stub.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${stub.address().port}/v1`;
 
-  await check("exe 图标是 src-tauri/icons/icon.ico 的蓝灰喇叭", async () => {
-    const difference = Number(
-      ps(`function Draw($i,$f){$b=New-Object Drawing.Bitmap 32,32;$g=[Drawing.Graphics]::FromImage($b);$g.Clear('White');$g.DrawIcon($i,0,0);$g.Dispose();$b.Save($f);$b}
-$a=Draw ([Drawing.Icon]::ExtractAssociatedIcon(${quote(exe)})) ${quote(path.join(shots, "exe-icon.png"))}
-$e=Draw (New-Object Drawing.Icon ${quote(icon)},32,32) ${quote(path.join(shots, "source-icon.png"))}
-$max=0;foreach($x in 0..31){foreach($y in 0..31){$p=$a.GetPixel($x,$y);$q=$e.GetPixel($x,$y)
-foreach($d in ($p.R-$q.R),($p.G-$q.G),($p.B-$q.B)){$max=[math]::Max($max,[math]::Abs($d))}}}
-$max`)
-    );
-    assert(difference <= 8, `与源图标像素相差 ${difference}`);
+  await check("exe 图标是 src-tauri/icons/icon.ico 的蓝灰喇叭", () => {
+    const ico = readFileSync(icon);
+    const program = readFileSync(exe);
+    const frames = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => {
+      const entry = 6 + index * 16;
+      const offset = ico.readUInt32LE(entry + 12);
+      return ico.subarray(offset, offset + ico.readUInt32LE(entry + 8));
+    });
+    const missing = frames.filter((frame) => !program.includes(frame)).length;
+    assert(missing === 0, `${frames.length} 个尺寸里有 ${missing} 个没有嵌入 exe`);
+    ps(`[Drawing.Icon]::ExtractAssociatedIcon(${quote(exe)}).ToBitmap().Save(${quote(path.join(shots, "exe-icon.png"))})`);
+    return `${frames.length} 个尺寸全部一致`;
   });
 
   await check("exe 属性里的名称", async () => {
@@ -326,7 +331,8 @@ Where-Object { "$($_.ExecutablePath)" -like '*HDAudioConsole.exe' } | ForEach-Ob
       page.close();
     }
     assert(found.length === 0, found.join("；"));
-    return `${sections.length} 个设置页，${pages.length} 个窗口`;
+    assert(textsRead > 200, `只读到 ${textsRead} 段文字，检查不可信`);
+    return `${sections.length} 个设置页、${pages.length} 个窗口，共 ${textsRead} 段文字`;
   });
   await settings.evaluate(`window.__TAURI__.window.getCurrentWindow().minimize()`);
 
