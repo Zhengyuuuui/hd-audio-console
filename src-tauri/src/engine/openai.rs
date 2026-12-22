@@ -414,7 +414,7 @@ pub fn map_http_status(status: u16, body: &str, local: bool) -> EngineError {
         ),
         401 => EngineError::new(
             format!("{who}认证失败（HTTP 401）。"),
-            "请检查 API Key 是否正确、是否已过期，可在「设置 → 翻译服务」中重新填写。",
+            "请检查 API Key 是否正确、是否已过期，可在「设置 → 模型服务」中重新填写。",
         ),
         403 => EngineError::new(
             format!("{who}拒绝访问（HTTP 403）。"),

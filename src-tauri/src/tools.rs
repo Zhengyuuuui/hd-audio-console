@@ -893,7 +893,7 @@ async fn synthesize_google(
             .header("Accept", "audio/mpeg,*/*;q=0.8")
             .send()
             .await
-            .map_err(|error| format!("Google 翻译语音合成失败：{error}"))?;
+            .map_err(|error| format!("Google 语音合成失败：{error}"))?;
         let status = response.status();
         let content_type = response
             .headers()
@@ -904,10 +904,10 @@ async fn synthesize_google(
         let bytes = response
             .bytes()
             .await
-            .map_err(|error| format!("读取 Google 翻译音频失败：{error}"))?;
+            .map_err(|error| format!("读取 Google 语音音频失败：{error}"))?;
         if !status.is_success() || !audio_mime_ok(&content_type, &bytes) {
             return Err(format!(
-                "Google 翻译语音合成未返回音频（HTTP {}，{}）。该免费服务可能被当前网络限流或屏蔽，可改用 VoiceRSS 或 DeepSeek。",
+                "Google 语音合成未返回音频（HTTP {}，{}）。该免费服务可能被当前网络限流或屏蔽，可改用 VoiceRSS 或 DeepSeek。",
                 status.as_u16(),
                 if content_type.is_empty() { "未知类型" } else { content_type.as_str() }
             ));
@@ -915,7 +915,7 @@ async fn synthesize_google(
         audio.extend_from_slice(&bytes);
     }
     if audio.is_empty() {
-        return Err("Google 翻译语音合成返回了空音频。".to_string());
+        return Err("Google 语音合成返回了空音频。".to_string());
     }
     Ok(json!({
         "ok": true,

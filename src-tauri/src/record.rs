@@ -4317,7 +4317,7 @@ fn resolve_ffmpeg_program(program: &str) -> String {
 fn probe_ffmpeg(settings: &RecordSettings) -> Result<FfmpegTool, RecordError> {
     let (program, _source) = configured_ffmpeg(settings);
     let program = resolve_ffmpeg_program(&program);
-    let missing_hint = "请在设置页点击「下载」自动安装，或将 FFmpeg 加入 PATH（也可设置环境变量 LEXORA_FFMPEG）。";
+    let missing_hint = "请在设置页点击「下载」自动安装，或将 FFmpeg 加入 PATH。";
     let output = hidden_command(&program)
         .arg("-version")
         .stdin(Stdio::null())

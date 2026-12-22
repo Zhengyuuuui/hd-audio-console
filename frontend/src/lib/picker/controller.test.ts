@@ -260,7 +260,7 @@ describe("PickerController: boot, data and locale", () => {
       builtin: false,
     });
     expect(h.controller.skillMeta("translate")).toMatchObject({
-      label: "Translate",
+      label: "Process",
       icon: "languages",
       kind: "text",
       builtin: true,
@@ -375,7 +375,7 @@ describe("PickerController: panel skill quick switcher", () => {
     h.emitImage({
       requestId: "shot-1",
       action: "translate",
-      label: "翻译",
+      label: "处理",
       targetLang: "en",
       clipboard: true,
       hint: "图片已复制到剪贴板",
@@ -438,7 +438,7 @@ describe("PickerController: translation streaming, stop and errors", () => {
     expect(h.state.panelTitleKey).toBe("skill.translate");
     expect(h.state.panelLang).toBe("en");
     expect(h.state.panelLangVisible).toBe(true);
-    expect(h.state.main).toMatchObject({ kind: "stream", loadingText: "正在翻译…", raw: "" });
+    expect(h.state.main).toMatchObject({ kind: "stream", loadingText: "正在处理…", raw: "" });
     expect(h.controller.isStreaming()).toBe(true);
     expect(h.controller.bodyHasText()).toBe(true);
     expect(h.api.panelState).toHaveBeenCalledWith(true);

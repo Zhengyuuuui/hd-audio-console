@@ -1091,7 +1091,7 @@ impl CaptureService {
         let hint = if clipboard {
             "图片已复制到剪贴板"
         } else {
-            "图片复制到剪贴板失败，但不影响识别与翻译"
+            "图片复制到剪贴板失败，但不影响识别与处理"
         };
         let _ = app.emit_to(
             crate::windows::PICKER_LABEL,
@@ -2656,7 +2656,7 @@ fn parse_skill_action(action: &str) -> Result<SkillAction, EngineError> {
     SkillAction::parse(action).ok_or_else(|| {
         EngineError::new(
             "不支持的截图操作。",
-            "支持提取文字（ocr）、翻译（translate）、解释图片（explain）或图片技能（custom）。",
+            "支持提取文字（ocr）、处理（translate）、解释图片（explain）或图片技能（custom）。",
         )
     })
 }
@@ -2675,7 +2675,7 @@ fn resolve_skill_meta(
             word_lookup_prompt: String::new(),
         }),
         SkillAction::Translate => Ok(SkillMeta {
-            label: "翻译".to_string(),
+            label: "处理".to_string(),
             skill_id: String::new(),
             // Screenshot-specific translate prompt (`picker.capturePrompts`).
             system_prompt: settings.picker.capture_prompts.translate.clone(),
@@ -4271,7 +4271,7 @@ mod tests {
             resolve_skill_meta(&settings, SkillAction::Translate, None, target)
                 .unwrap()
                 .label,
-            "翻译"
+            "处理"
         );
         let explain = resolve_skill_meta(&settings, SkillAction::Explain, None, target).unwrap();
         assert_eq!(explain.label, "解释图片");

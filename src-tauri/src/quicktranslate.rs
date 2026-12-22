@@ -841,7 +841,7 @@ fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     let thread_id = HOTKEY_THREAD_ID.load(Ordering::SeqCst);
     if thread_id == 0 {
         return Err(EngineError::new(
-            "快捷翻译快捷键服务尚未就绪。",
+            "快速处理快捷键服务尚未就绪。",
             "请重启程序后重试。",
         ));
     }
@@ -855,7 +855,7 @@ fn request_command(command: HotkeyCommand) -> Result<(), EngineError> {
     if posted.is_err() {
         *lock(&PENDING_HOTKEY) = None;
         return Err(EngineError::new(
-            "无法通知快捷翻译快捷键服务。",
+            "无法通知快速处理快捷键服务。",
             "请重试；若仍失败请重启程序。",
         ));
     }
@@ -1171,14 +1171,14 @@ impl HistoryStore {
             entries: entries.to_vec(),
         };
         let json = serde_json::to_string_pretty(&data)
-            .map_err(|error| format!("序列化翻译历史失败：{error}"))?;
+            .map_err(|error| format!("序列化处理历史失败：{error}"))?;
         let tmp = self.file.with_extension("json.tmp");
         if let Some(parent) = self.file.parent() {
             std::fs::create_dir_all(parent).map_err(|error| format!("创建历史目录失败：{error}"))?;
         }
-        std::fs::write(&tmp, json).map_err(|error| format!("写入翻译历史失败：{error}"))?;
+        std::fs::write(&tmp, json).map_err(|error| format!("写入处理历史失败：{error}"))?;
         std::fs::rename(&tmp, self.file.as_path())
-            .map_err(|error| format!("保存翻译历史失败：{error}"))
+            .map_err(|error| format!("保存处理历史失败：{error}"))
     }
 }
 

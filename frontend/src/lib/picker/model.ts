@@ -228,9 +228,9 @@ export interface BuiltinSkillSpec {
 export const BUILTIN_SKILLS: readonly BuiltinSkillSpec[] = [
   {
     id: "translate",
-    label: "翻译",
+    label: "处理",
     icon: "languages",
-    description: "用默认目标语言翻译选中文本",
+    description: "用默认目标语言处理选中文本",
   },
   {
     id: "summarize",
@@ -256,7 +256,7 @@ export const BUILTIN_SKILLS: readonly BuiltinSkillSpec[] = [
     id: "screenshot",
     label: "截图",
     icon: "scan-eye",
-    description: "框选屏幕区域，复制、提取文字、翻译或解释图片",
+    description: "框选屏幕区域，复制、提取文字、处理或解释图片",
     kind: "image",
   },
   { id: "search", label: "搜索", icon: "search", description: "用所选搜索引擎搜索选中文本" },

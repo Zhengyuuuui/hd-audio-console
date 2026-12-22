@@ -275,7 +275,7 @@ describe("ChatWindow", () => {
     const { api } = makeChatApi();
     render(<ChatWindow api={api} initialLocale="zh" />);
     await waitFor(() => expect(screen.getByTestId("chat-empty")).toBeInTheDocument());
-    expect(screen.queryByText("把这段话翻译得更自然：")).not.toBeInTheDocument();
+    expect(screen.queryByText("把这段话转成更自然的表达：")).not.toBeInTheDocument();
     expect(screen.queryByText(/使用当前模型服务开始对话/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Enter 发送/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("chat-hotkey")).not.toBeInTheDocument();
@@ -563,7 +563,7 @@ describe("ChatWindow", () => {
     await waitFor(() => expect(api.setPinned).toHaveBeenCalledWith(false));
     await waitFor(() => expect(screen.getByTestId("chat-pin")).toHaveAttribute("aria-pressed", "false"));
     emitLocale("en");
-    await waitFor(() => expect(screen.getByTestId("chat-new")).toHaveAttribute("aria-label", "New chat"));
+    await waitFor(() => expect(screen.getByTestId("chat-new")).toHaveAttribute("aria-label", "New conversation"));
     expect(screen.getByTestId("chat-pin")).toHaveAttribute("aria-label", "Pin on top");
 
     fireEvent.click(screen.getByTestId("chat-provider"));
