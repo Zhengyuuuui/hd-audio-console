@@ -104,12 +104,12 @@ fn main() {
                 log.warn(&format!("tray setup failed: {error}"));
             }
 
-            state.selection.start(app.handle().clone());
+            // Chat + screenshot build: only the screenshot-region and chat
+            // hotkey listeners run. The selection (hover-pick), quick-process,
+            // recording and notes listeners are intentionally not started;
+            // settings normalization also forces those features off.
             crate::capture::start_hotkey_listener(app.handle().clone());
-            crate::quicktranslate::start_hotkey_listener(app.handle().clone());
             crate::chat::start_hotkey_listener(app.handle().clone());
-            crate::record::start_hotkey_listener(app.handle().clone());
-            crate::notes::start_hotkey_listener(app.handle().clone());
             crate::updater::start_automatic_update_checker(app.handle().clone());
 
             // The picker/settings windows are shown and hidden all the time; a
@@ -120,7 +120,6 @@ fn main() {
                 windows::SETTINGS_LABEL,
                 windows::PICKER_LABEL,
                 windows::PICKER_TOOLBAR_LABEL,
-                crate::quicktranslate::QUICK_LABEL,
                 crate::chat::CHAT_LABEL,
             ] {
                 if let Some(window) = app.get_webview_window(label) {
@@ -129,7 +128,6 @@ fn main() {
                     }
                 }
             }
-            crate::record::on_setup(app.handle());
 
             // Tauri only sets the small title-bar icon; also set ICON_BIG so
             // the Windows taskbar stops showing the cached old purple icon.

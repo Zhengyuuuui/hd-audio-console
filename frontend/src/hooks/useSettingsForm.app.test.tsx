@@ -9,7 +9,6 @@ import {
   lastUpdate,
   mutateState,
   renderSettings,
-  visiblePanel,
 } from "@/lib/settings/test-utils";
 
 const zh = (key: string, params?: Record<string, string | number>) =>
@@ -568,28 +567,6 @@ describe("about and updater panel", () => {
 });
 
 describe("overview, events and toasts", () => {
-  it("shows a clean overview and updates its live shortcuts after state-changed", async () => {
-    const { api } = await renderSettings();
-    const overview = visiblePanel("overview");
-    expect(screen.queryByTestId("overview-provider-badge")).toBeNull();
-    expect(overview.querySelector(".st-hero")).toBeNull();
-    expect(within(overview).getByText("Win + Shift + X")).toBeInTheDocument();
-    expect(within(overview).getByText("Alt + X")).toBeInTheDocument();
-    expect(overview.textContent).toContain(zh("settings.provider.onlineReady"));
-    expect(overview.textContent).toContain("8 / 10");
-
-    mutateState(api, (state) => {
-      state.engine.ready = false;
-      state.engine.onlineConfigured = false;
-      state.settings.capture.regionShortcut = "Ctrl+Alt+K";
-      state.settings.quick.hotkey = "Ctrl+Alt+P";
-    });
-    await waitFor(() =>
-      expect(overview.textContent).toContain(zh("settings.provider.onlineUnconfigured"))
-    );
-    expect(within(overview).getByText("Ctrl + Alt + K")).toBeInTheDocument();
-    expect(within(overview).getByText("Ctrl + Alt + P")).toBeInTheDocument();
-  });
 
   it("shows backend toast events, caps the stack at four and allows manual dismissal", async () => {
     const { api } = await renderSettings();
@@ -610,7 +587,7 @@ describe("overview, events and toasts", () => {
 
   it("receives background update-available events while another panel is active", async () => {
     const { api } = await renderSettings();
-    go("overview");
+    go("provider");
     act(() => {
       api.emitUpdateAvailable({
         ok: true,
@@ -633,29 +610,10 @@ describe("overview, events and toasts", () => {
     expect(byId("check-update")).toHaveTextContent(zh("settings.action.recheck"));
   });
 
-  it("surfaces engine failure notices received while the provider panel is hidden", async () => {
-    const { api } = await renderSettings({
-      state: { settings: { provider: { mode: "local" } }, engine: { mode: "local" } },
-    });
-    go("quick");
-    emitDownload(api, {
-      kind: "engine",
-      id: "",
-      filename: "llama.zip",
-      status: "failed",
-      error: "engine download failed",
-    });
-    await waitFor(() =>
-      expect(screen.queryByTestId("toast")).not.toBeInTheDocument()
-    );
-    go("provider");
-    expect(byId("local-error")).toHaveTextContent("engine download failed");
-    expect(byId("local-error")).not.toHaveAttribute("hidden");
-  });
 
   it("reports model download failures as toasts even when the local panel is hidden", async () => {
     const { api } = await renderSettings();
-    go("overview");
+    go("provider");
     emitDownload(api, {
       kind: "model",
       id: "qwen3.5-2b-q4-k-m",

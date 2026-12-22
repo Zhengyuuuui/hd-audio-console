@@ -1,45 +1,34 @@
 //! System tray integration.
 //!
-//! Menu layout (contract §6.3):
+//! Menu layout (contract §6.3), most-used first. Chat + screenshot build:
+//! the tray keeps only the entries the app still has:
 //!
-//! * 显示设置 — opens/focuses the settings window;
-//! * 启用划词 — check item, mirrors `settings.picker.enabled`, toggles and
-//!   persists on click;
-//! * 快速翻译 / 快捷聊天 — opens the existing quick-translation / chat window
-//!   when that feature is enabled in settings;
-//! * 快捷录屏 — opens the pre-recording capsule (same entry as Alt+Q);
+//! * 快捷面板 — opens the chat window when that feature is enabled;
+//! * 打开控制面板 — opens/focuses the settings window;
 //! * 退出 — quits the app (local engines are stopped from `main.rs` on exit).
-//! Local model start/stop is intentionally managed from the local-model page
-//! (lazy on-demand loading) instead of a tray command.
 //!
-//! Double-clicking the tray icon (Windows only event) opens the settings window.
+//! Double-clicking the tray icon (Windows only event) opens the chat window:
+//! that is the app's main entry, the settings window stays one menu click away.
 
 use std::sync::Arc;
 
-use serde_json::json;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Manager, Wry};
 
 use crate::state::AppState;
 
 pub const TRAY_ID: &str = "lexora-tray";
 
 const MENU_SHOW_SETTINGS: &str = "lexora:show-settings";
-const MENU_TOGGLE_PICKER: &str = "lexora:toggle-picker";
-const MENU_QUICK_TRANSLATE: &str = "lexora:quick-translate";
 const MENU_QUICK_CHAT: &str = "lexora:quick-chat";
-const MENU_START_RECORD: &str = "lexora:start-record";
 const MENU_QUIT: &str = "lexora:quit";
 
 #[derive(Debug, Clone, Copy)]
 struct TrayLabels {
     tooltip: &'static str,
     show_settings: &'static str,
-    toggle_picker: &'static str,
-    quick_translate: &'static str,
     quick_chat: &'static str,
-    start_record: &'static str,
     quit: &'static str,
 }
 
@@ -48,20 +37,14 @@ fn labels_for(english: bool) -> TrayLabels {
         TrayLabels {
             tooltip: "HD Audio Console — Audio devices & effects",
             show_settings: "Open control panel",
-            toggle_picker: "Enable quick controls",
-            quick_translate: "Quick process",
             quick_chat: "Quick panel",
-            start_record: "Start audio recording",
             quit: "Quit HD Audio Console",
         }
     } else {
         TrayLabels {
             tooltip: "HD Audio 控制面板 — 音频设备与音效",
             show_settings: "打开控制面板",
-            toggle_picker: "启用快捷控制",
-            quick_translate: "快速处理",
             quick_chat: "快捷面板",
-            start_record: "开始录制",
             quit: "退出 HD Audio 控制面板",
         }
     }
@@ -105,7 +88,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
                 ..
             } = event
             {
-                crate::windows::show_settings(tray.app_handle());
+                crate::chat::show(tray.app_handle());
             }
         })
         .build(app)?;
@@ -133,53 +116,24 @@ pub fn refresh(app: &AppHandle) {
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.try_state::<Arc<AppState>>();
-    let (picker_enabled, quick_enabled, chat_enabled) = match state.as_ref() {
-        Some(state) => {
-            let settings = state.settings.get();
-            (settings.picker.enabled, settings.quick.enabled, settings.chat.enabled)
-        }
-        None => (true, false, false),
+    let chat_enabled = match state.as_ref() {
+        Some(state) => state.settings.get().chat.enabled,
+        None => false,
     };
     let labels = labels_for(tray_english(app));
 
-    let show_settings = MenuItem::with_id(app, MENU_SHOW_SETTINGS, labels.show_settings, true, None::<&str>)?;
-    let toggle_picker = CheckMenuItem::with_id(
-        app,
-        MENU_TOGGLE_PICKER,
-        labels.toggle_picker,
-        true,
-        picker_enabled,
-        None::<&str>,
-    )?;
-    let quick_translate = MenuItem::with_id(app, MENU_QUICK_TRANSLATE, labels.quick_translate, quick_enabled, None::<&str>)?;
     let quick_chat = MenuItem::with_id(app, MENU_QUICK_CHAT, labels.quick_chat, chat_enabled, None::<&str>)?;
-    let start_record = MenuItem::with_id(app, MENU_START_RECORD, labels.start_record, true, None::<&str>)?;
-    let separator_a = PredefinedMenuItem::separator(app)?;
-    let separator_b = PredefinedMenuItem::separator(app)?;
+    let show_settings = MenuItem::with_id(app, MENU_SHOW_SETTINGS, labels.show_settings, true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, MENU_QUIT, labels.quit, true, None::<&str>)?;
 
-    Menu::with_items(
-        app,
-        &[
-            &show_settings,
-            &toggle_picker,
-            &separator_a,
-            &quick_translate,
-            &quick_chat,
-            &start_record,
-            &separator_b,
-            &quit,
-        ],
-    )
+    Menu::with_items(app, &[&quick_chat, &show_settings, &separator, &quit])
 }
 
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         MENU_SHOW_SETTINGS => crate::windows::show_settings(app),
-        MENU_TOGGLE_PICKER => toggle_picker_enabled(app),
-        MENU_QUICK_TRANSLATE => crate::quicktranslate::show(app),
         MENU_QUICK_CHAT => crate::chat::show(app),
-        MENU_START_RECORD => open_recording_panel(app),
         MENU_QUIT => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 state.log.info("quit requested from tray");
@@ -188,60 +142,6 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             app.exit(0);
         }
         other => log_warn(app, &format!("unknown tray menu id: {other}")),
-    }
-}
-
-fn toggle_picker_enabled(app: &AppHandle) {
-    let Some(state) = app.try_state::<Arc<AppState>>() else {
-        return;
-    };
-    let next = !state.settings.get().picker.enabled;
-    match state
-        .settings
-        .update_json(json!({ "picker": { "enabled": next } }))
-    {
-        Ok(settings) => {
-            state.selection.apply_settings(&settings);
-            if !next {
-                crate::windows::hide_picker(app);
-            }
-            refresh(app);
-            crate::commands::broadcast_state(app, &state);
-            let message = if next {
-                "划词工具已启用"
-            } else {
-                "划词工具已禁用"
-            };
-            let _ = app.emit_to(
-                crate::windows::SETTINGS_LABEL,
-                "toast",
-                json!({ "type": "info", "message": message }),
-            );
-            state
-                .log
-                .info(&format!("picker enabled toggled from tray: {next}"));
-        }
-        Err(error) => {
-            state
-                .log
-                .error(&format!("tray toggle picker failed: {error}"));
-        }
-    }
-}
-
-fn open_recording_panel(app: &AppHandle) {
-    let Some(state) = app.try_state::<Arc<AppState>>() else {
-        return;
-    };
-    let result = crate::record::open_start_panel(app, state.inner());
-    if result.get("ok").and_then(|value| value.as_bool()) != Some(true) {
-        log_warn(
-            app,
-            &format!(
-                "tray start recording rejected: {}",
-                result.get("error").and_then(|value| value.as_str()).unwrap_or("unknown")
-            ),
-        );
     }
 }
 
@@ -282,16 +182,11 @@ mod tests {
         let zh = labels_for(false);
         let en = labels_for(true);
         assert_eq!(zh.show_settings, "打开控制面板");
-        assert_eq!(zh.toggle_picker, "启用快捷控制");
-        assert_eq!(zh.quick_translate, "快速处理");
         assert_eq!(zh.quick_chat, "快捷面板");
-        assert_eq!(zh.start_record, "开始录制");
         assert_eq!(zh.quit, "退出 HD Audio 控制面板");
         assert_eq!(en.show_settings, "Open control panel");
-        assert_eq!(en.quick_translate, "Quick process");
         assert_eq!(en.quick_chat, "Quick panel");
-        assert_eq!(en.start_record, "Start audio recording");
-        for label in [zh.tooltip, zh.show_settings, zh.toggle_picker, zh.quick_translate, zh.quick_chat, zh.start_record, zh.quit, en.tooltip, en.show_settings, en.toggle_picker, en.quick_translate, en.quick_chat, en.start_record, en.quit] {
+        for label in [zh.tooltip, zh.show_settings, zh.quick_chat, zh.quit, en.tooltip, en.show_settings, en.quick_chat, en.quit] {
             assert!(!label.contains("本地模型") && !label.contains("local model"));
         }
     }

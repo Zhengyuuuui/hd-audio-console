@@ -164,7 +164,7 @@ jobs:
       - name: Create release
         run: |
           cat > notes.md <<NOTES
-          Windows 10/11 x64 便携版。下载 HDAudioConsole.exe 后双击运行：不会弹出窗口，图标在右下角托盘，双击托盘图标打开控制面板。数据保存在 exe 同级的 data 目录。
+          Windows 10/11 x64 便携版。下载 HDAudioConsole.exe 后双击运行：不会弹出窗口，图标在右下角托盘，双击托盘图标打开快捷面板输入对话；右键托盘选「打开控制面板」填写接口地址和 Key。数据保存在 exe 同级的 data 目录。
 
           - 提交：$GITHUB_SHA
           - SHA-256：$(sha256sum HDAudioConsole.exe | cut -d' ' -f1)

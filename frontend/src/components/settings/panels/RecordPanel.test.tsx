@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsFormProvider } from "@/hooks/useSettingsForm";
-import { I18nProvider, translate } from "@/lib/i18n";
+import { I18nProvider } from "@/lib/i18n";
 import { createFakeSettingsApi, type FakeSettingsApi } from "@/lib/settings/fake-api";
 import type { RecordSettings } from "@/lib/settings/types";
 import {
@@ -10,12 +10,8 @@ import {
   flushMicrotasks,
   type FakeRecordHarness,
 } from "@/test/record-test-utils";
-import { SettingsWindow } from "@/windows/SettingsWindow";
 
 import { RecordPanel } from "./RecordPanel";
-
-const zh = (key: string, params?: Record<string, string | number>) =>
-  translate("zh", key, params);
 
 function renderPanel(
   options: { record?: Partial<RecordSettings>; harness?: FakeRecordHarness } = {}
@@ -305,61 +301,5 @@ describe("RecordPanel — autosaved preferences and encoding", () => {
     expect(error).toHaveTextContent("请重试");
     expect(settingsApi.callsOf("update_settings")).toHaveLength(0);
     expect(screen.getByTestId("record-choose-dir")).not.toBeDisabled();
-  });
-});
-
-describe("RecordPanel — settings integration", () => {
-  it("moves the record entry into the assistants group after quick chat and leaves shortcuts on the hotkey page", async () => {
-    const settingsApi = createFakeSettingsApi();
-    render(<SettingsWindow api={settingsApi} initialLocale="zh" />);
-    await screen.findByTestId("provider-online-panel");
-
-    const order = Array.from(document.querySelectorAll<HTMLElement>(".st-nav-item")).map(
-      (item) => item.getAttribute("data-nav")
-    );
-    expect(order).toEqual([
-      "overview",
-      "quick",
-      "chat",
-      "record",
-      "notes",
-      "picker",
-      "provider",
-      "tools",
-      "hotkey",
-      "app",
-      "about",
-    ]);
-
-    const nav = screen.getByRole("navigation");
-    const assistants = within(nav).getByText(zh("settings.nav.groupTranslate")).closest(
-      ".st-nav-group"
-    ) as HTMLElement;
-    const recordItem = within(assistants).getByTestId("nav-record");
-    expect(recordItem).toHaveTextContent("快捷录屏");
-    const labels = Array.from(assistants.querySelectorAll<HTMLElement>(".st-nav-item")).map(
-      (item) => item.getAttribute("data-nav")
-    );
-    expect(labels).toEqual(["quick", "chat", "record", "notes"]);
-    const appGroup = within(nav).getByText(zh("settings.nav.groupApp")).closest(
-      ".st-nav-group"
-    ) as HTMLElement;
-    expect(within(appGroup).queryByTestId("nav-record")).toBeNull();
-    for (const id of ["provider", "tools", "hotkey", "app", "about"]) {
-      expect(within(appGroup).getByTestId(`nav-${id}`)).toBeInTheDocument();
-    }
-
-    fireEvent.click(screen.getByTestId("nav-record"));
-    expect(screen.getByTestId("record-panel")).not.toHaveAttribute("hidden");
-    expect(screen.getByTestId("record-hero")).toBeInTheDocument();
-    expect(document.getElementById("workspace-title")).toHaveTextContent("快捷录屏");
-
-    for (const id of ["capture-hotkey", "quick-hotkey", "record-hotkey", "chat-hotkey", "notes-hotkey"]) {
-      expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
-    }
-    expect(document.getElementById("record-hotkey")).toHaveTextContent("Alt + Q");
-    expect(document.getElementById("record-panel-hotkey")).toBeNull();
-    expect(screen.queryByTestId("record-hotkey-chip")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("record-hotkey-card")).not.toBeInTheDocument();
   });
 });

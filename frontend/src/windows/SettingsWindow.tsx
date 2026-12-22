@@ -14,15 +14,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Info,
   Keyboard,
-  LayoutDashboard,
   MessageCircle,
-  MousePointer2,
   Server,
   SlidersHorizontal,
-  Video,
-  FileText,
-  Wrench,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,14 +25,8 @@ import { ThemeGallery } from "@/components/settings/ThemeGallery";
 import { AboutPanel } from "@/components/settings/panels/AboutPanel";
 import { AppPanel } from "@/components/settings/panels/AppPanel";
 import { ChatPanel } from "@/components/settings/panels/ChatPanel";
-import { ToolsPanel } from "@/components/settings/panels/ToolsPanel";
 import { HotkeyPanel } from "@/components/settings/panels/HotkeyPanel";
-import { OverviewPanel } from "@/components/settings/panels/OverviewPanel";
-import { PickerPanel } from "@/components/settings/panels/PickerPanel";
 import { ProviderPanel } from "@/components/settings/panels/ProviderPanel";
-import { QuickPanel } from "@/components/settings/panels/QuickPanel";
-import { NotesPanel } from "@/components/settings/panels/NotesPanel";
-import { RecordPanel } from "@/components/settings/panels/RecordPanel";
 import { SettingsFormProvider, useSettingsForm } from "@/hooks/useSettingsForm";
 import { I18nProvider, useI18n, type Locale } from "@/lib/i18n";
 import { settingsApi, type SettingsApi } from "@/lib/settings/api";
@@ -59,31 +47,14 @@ interface NavGroup {
   items: NavItem[];
 }
 
-/* Navigation grouping: the assistants cluster hosts quick translate, quick chat
- * and screen recording (in that order); selection/capture and the application
- * cluster (model service, tools, shortcuts, app, about) keep their own tools. */
+/* Chat + screenshot-Q&A build: only the model service, the quick panel and
+ * generic app settings remain. The upstream quick-process, selection,
+ * recording, notes, tools and overview pages were removed from the shell. */
 const NAV_GROUPS: NavGroup[] = [
   {
-    items: [{ id: "overview", labelKey: "settings.nav.overview", icon: LayoutDashboard }],
-  },
-  {
-    labelKey: "settings.nav.groupTranslate",
-    items: [
-      { id: "quick", labelKey: "settings.quick.title", icon: Zap },
-      { id: "chat", labelKey: "settings.chat.title", icon: MessageCircle },
-      { id: "record", labelKey: "settings.record.nav", icon: Video },
-      { id: "notes", labelKey: "settings.notes.nav", icon: FileText },
-    ],
-  },
-  {
-    labelKey: "settings.nav.groupSelection",
-    items: [{ id: "picker", labelKey: "settings.card.picker.title", icon: MousePointer2 }],
-  },
-  {
-    labelKey: "settings.nav.groupApp",
     items: [
       { id: "provider", labelKey: "settings.card.services.title", icon: Server },
-      { id: "tools", labelKey: "settings.tools.title", icon: Wrench },
+      { id: "chat", labelKey: "settings.chat.title", icon: MessageCircle },
       { id: "hotkey", labelKey: "settings.card.shortcuts.title", icon: Keyboard },
       { id: "app", labelKey: "settings.card.app.title", icon: SlidersHorizontal },
       { id: "about", labelKey: "settings.card.about.title", icon: Info },
@@ -134,7 +105,9 @@ function BrandMark() {
 function SettingsChrome() {
   const form = useSettingsForm();
   const { t } = useI18n();
-  const [section, setSection] = useState<SectionId>("overview");
+  // Land on the model-service page: filling in the API address/Key is the
+  // first thing a new install needs, before any feature can be used.
+  const [section, setSection] = useState<SectionId>("provider");
   const [themeOpen, setThemeOpen] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const [navPill, setNavPill] = useState<{ top: number; height: number } | null>(null);
@@ -280,16 +253,7 @@ useEffect(() => {
         <div className="st-content" id="workspace-content">
           {hasState ? (
             <>
-              <OverviewPanel
-                hidden={section !== "overview"}
-                onNavigate={(next) => setSection(next)}
-              />
               <ProviderPanel hidden={section !== "provider"} />
-              <ToolsPanel hidden={section !== "tools"} />
-              <RecordPanel hidden={section !== "record"} />
-              <NotesPanel hidden={section !== "notes"} />
-              <PickerPanel hidden={section !== "picker"} />
-              <QuickPanel hidden={section !== "quick"} />
               <ChatPanel hidden={section !== "chat"} />
               <HotkeyPanel hidden={section !== "hotkey"} />
               <AppPanel hidden={section !== "app"} />

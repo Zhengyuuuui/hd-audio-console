@@ -306,6 +306,10 @@ Where-Object { "$($_.ExecutablePath)" -like '*HDAudioConsole.exe' } | ForEach-Ob
   await check("设置→模型服务 填写 Base URL、Key 和模型", async () => {
     spawn(exe, ["--show"], { env, stdio: "ignore" });
     await until("设置窗口显示", () => isVisible(settings));
+    assert(
+      await settings.evaluate(`!document.querySelector('[data-panel="provider"]')?.hidden`),
+      "设置默认没有落在模型服务页"
+    );
     await click(settings, '[data-nav="provider"]');
     await choose(settings, "online-preset", "custom");
     await fill(settings, "#online-base-url", baseUrl);
