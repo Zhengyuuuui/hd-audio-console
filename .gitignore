@@ -1,0 +1,26 @@
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/
+node_modules/
+dist/
+frontend/dist/
+frontend/.vite-out/
+*.log
+*.tmp
+*.part
+
+# Runtime data (dev mode uses <repo>/data)
+data/
+.e2e-data/
+.e2e-*/
+
+# e2e scratch input file
+test-text.txt
+
+# Local UI preview / screenshots
+.tmp-ui/
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
