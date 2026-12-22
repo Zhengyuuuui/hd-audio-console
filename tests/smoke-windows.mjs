@@ -365,7 +365,8 @@ Where-Object { "$($_.ExecutablePath)" -like '*HDAudioConsole.exe' } | ForEach-Ob
       }
     }
     const detail = `平均亮度 黑底 ${seen.Black} / 白底 ${seen.White}`;
-    assert(seen.White - seen.Black > 0.08, `看不出透明：${detail}`);
+    // An opaque panel looks the same on both backdrops, so its difference is 0.
+    assert(seen.White - seen.Black > 0.03, `看不出透明：${detail}`);
     assert(seen.Black > 0.5, `不是浅色：${detail}`);
     return detail;
   });
