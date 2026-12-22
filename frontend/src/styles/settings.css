@@ -127,7 +127,7 @@ textarea {
   height: 30px;
   flex: 0 0 30px;
   color: var(--lx-accent);
-  filter: drop-shadow(0 4px 8px rgba(150, 51, 29, 0.18));
+  filter: drop-shadow(0 4px 8px rgba(46, 71, 99, 0.28));
 }
 
 .st-brand-mark svg {

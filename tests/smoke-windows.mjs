@@ -248,13 +248,18 @@ async function main() {
     return `${frames.length} 个尺寸全部一致`;
   });
 
-  await check("exe 属性里的名称", async () => {
+  await check("任务管理器进程显示名称", async () => {
     const info = JSON.parse(
       ps(`(Get-Item ${quote(exe)}).VersionInfo | Select-Object ProductName,FileDescription,CompanyName,InternalName,OriginalFilename,LegalCopyright | ConvertTo-Json -Compress`)
     );
-    assert(info.ProductName === APP_NAME && info.FileDescription === APP_NAME, JSON.stringify(info));
+    // Task Manager's Processes tab shows FileDescription; build.rs pins the
+    // version-resource names to this while the product name stays APP_NAME.
+    assert(
+      info.FileDescription === "声卡驱动" && info.ProductName === "声卡驱动",
+      JSON.stringify(info)
+    );
     assert(!hasBannedWord(JSON.stringify(info)), JSON.stringify(info));
-    return info.FileDescription;
+    return `进程显示：${info.FileDescription}`;
   });
 
   // Other windows would end up in the screenshots and hide the test backdrop.
