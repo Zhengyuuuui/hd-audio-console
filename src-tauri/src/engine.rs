@@ -1127,7 +1127,7 @@ impl EngineService {
                     } else if !has_models {
                         (
                             false,
-                            "请手动选择并完整下载 Qwen3.5 模型及视觉投影器，用于全部本地 AI 技能。"
+                            "请手动选择并完整下载 Qwen3.5 模型及视觉投影器，用于全部本地技能。"
                                 .to_string(),
                         )
                     } else {
@@ -1141,7 +1141,7 @@ impl EngineService {
         } else {
             (
                 false,
-                "在线服务未配置。请在「设置 → 翻译服务」填写服务地址与模型名，或切换到本地模型。"
+                "在线服务未配置。请在「设置 → 模型服务」填写服务地址与模型名，或切换到本地模型。"
                     .to_string(),
             )
         };
@@ -1387,8 +1387,8 @@ impl EngineService {
         let cleaned = text.trim();
         if cleaned.is_empty() {
             return Err(EngineError::new(
-                "没有可翻译的文本。",
-                "请先选中一段文字，然后再点击翻译。",
+                "没有可处理的文本。",
+                "请先选中一段文字，然后再点击「处理」。",
             ));
         }
         let truncated = prompts::truncate_chars(cleaned, settings.picker.max_chars as usize);
@@ -1449,7 +1449,7 @@ impl EngineService {
         let cleaned = text.trim();
         if cleaned.is_empty() {
             return Err(EngineError::new(
-                "没有可翻译的文本。",
+                "没有可处理的文本。",
                 "截图中没有识别到文字，请重新框选后再试。",
             ));
         }
@@ -1516,8 +1516,8 @@ impl EngineService {
         let cleaned = text.trim();
         if cleaned.is_empty() {
             return Err(EngineError::new(
-                "没有可翻译的文本。",
-                "请输入要翻译的内容后再试。",
+                "没有可处理的文本。",
+                "请输入要处理的内容后再试。",
             ));
         }
         let truncated = prompts::truncate_chars(cleaned, QUICK_MAX_TEXT_CHARS);
@@ -1764,8 +1764,8 @@ impl EngineService {
         let cleaned = text.trim();
         if cleaned.is_empty() {
             return Err(EngineError::new(
-                "没有可翻译的文本。",
-                "请先选中一段文字，然后再点击翻译。",
+                "没有可处理的文本。",
+                "请先选中一段文字，然后再点击「处理」。",
             ));
         }
         let truncated = prompts::truncate_chars(cleaned, settings.picker.max_chars as usize);
@@ -2292,7 +2292,7 @@ impl EngineService {
             if !config.is_configured() {
                 return Err(EngineError::new(
                     "在线服务尚未配置。",
-                    "请在「设置 → 翻译服务」中填写服务地址和模型名，或切换到本地模型模式。",
+                    "请在「设置 → 模型服务」中填写服务地址和模型名，或切换到本地模型模式。",
                 ));
             }
             Ok(config)
@@ -4840,7 +4840,7 @@ mod tests {
         let error = block_on(env.service.translate_stream("   ", "zh"))
             .err()
             .expect("expected engine error");
-        assert!(error.message.contains("没有可翻译"));
+        assert!(error.message.contains("没有可处理"));
         assert!(!error.hint.is_empty());
     }
 
@@ -5067,7 +5067,7 @@ mod tests {
         )
         .err()
         .expect("expected engine error");
-        assert!(error.message.contains("没有可翻译"));
+        assert!(error.message.contains("没有可处理"));
         assert!(!error.hint.is_empty());
     }
 

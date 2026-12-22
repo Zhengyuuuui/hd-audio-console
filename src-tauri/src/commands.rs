@@ -1434,8 +1434,8 @@ pub fn picker_translate(
     if text.is_empty() {
         return json!({
             "ok": false,
-            "error": "没有可翻译的文本。",
-            "hint": "请先选中一段文字，然后再点击翻译。",
+            "error": "没有可处理的文本。",
+            "hint": "请先选中一段文字，然后再点击「处理」。",
         });
     }
 
@@ -1586,8 +1586,8 @@ pub fn picker_custom_skill(
     if text.is_empty() {
         return json!({
             "ok": false,
-            "error": "没有可翻译的文本。",
-            "hint": "请先选中一段文字，然后再点击翻译。",
+            "error": "没有可处理的文本。",
+            "hint": "请先选中一段文字，然后再点击「处理」。",
         });
     }
     let skill_id = skill_id.trim().to_string();
@@ -2555,8 +2555,8 @@ pub fn quick_open(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
     if !state.settings.get().quick.enabled {
         return json!({
             "ok": false,
-            "error": "快捷翻译已关闭。",
-            "hint": "请在设置中启用快捷翻译后再试。",
+            "error": "快速处理已关闭。",
+            "hint": "请在设置中启用快速处理后再试。",
         });
     }
     crate::quicktranslate::show(&app);
@@ -2580,7 +2580,7 @@ pub fn quick_resize(app: AppHandle, width: f64, height: f64) -> Value {
         Some((width, height)) => json!({ "ok": true, "width": width, "height": height }),
         None => json!({
             "ok": false,
-            "error": "快捷翻译窗口不可用。",
+            "error": "快速处理窗口不可用。",
         }),
     }
 }
@@ -2604,7 +2604,7 @@ pub fn quick_pin(app: AppHandle, state: State<'_, Arc<AppState>>, pinned: bool) 
         return json!({
             "ok": false,
             "pinned": false,
-            "error": "快捷翻译窗口不可用。",
+            "error": "快速处理窗口不可用。",
         });
     }
     match state
@@ -2714,8 +2714,8 @@ pub fn quick_translate(
     if text.is_empty() {
         return json!({
             "ok": false,
-            "error": "没有可翻译的文本。",
-            "hint": "请输入要翻译的内容后再试。",
+            "error": "没有可处理的文本。",
+            "hint": "请输入要处理的内容后再试。",
         });
     }
     let settings = state.settings.get();
@@ -2875,7 +2875,7 @@ pub fn quick_history_delete(state: State<'_, Arc<AppState>>, id: String) -> Valu
         Ok(_) => json!({ "ok": true }),
         Err(error) => json!({
             "ok": false,
-            "error": format!("删除翻译历史失败：{error}"),
+            "error": format!("删除处理历史失败：{error}"),
         }),
     }
 }
@@ -2886,7 +2886,7 @@ pub fn quick_history_clear(state: State<'_, Arc<AppState>>) -> Value {
         Ok(()) => json!({ "ok": true }),
         Err(error) => json!({
             "ok": false,
-            "error": format!("清空翻译历史失败：{error}"),
+            "error": format!("清空处理历史失败：{error}"),
         }),
     }
 }

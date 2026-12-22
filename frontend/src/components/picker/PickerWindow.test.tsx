@@ -167,7 +167,7 @@ describe("PickerWindow (React R2)", () => {
     expect(toolbar).toBeTruthy();
     expect(toolbar!.querySelectorAll("button.tool-btn").length).toBeGreaterThanOrEqual(1);
     expect(toolbar!.querySelector("button.more-btn")).toBeTruthy();
-    expect(toolbar!.querySelector('[data-skill="translate"]')!.textContent).toContain("翻译");
+    expect(toolbar!.querySelector('[data-skill="translate"]')!.textContent).toContain("处理");
     expect(panel).toBeTruthy();
     expect(panel!.hasAttribute("hidden")).toBe(true);
     expect(toast).toBeTruthy();
@@ -188,14 +188,14 @@ describe("PickerWindow (React R2)", () => {
     const custom = enToolbar.querySelector('[data-skill="custom-keywords"]')!;
     expect(custom.textContent).toContain("Keywords");
     expect(custom.getAttribute("aria-label")).toBe("Keywords");
-    expect(enToolbar.querySelector('[data-skill="translate"]')!.textContent).toContain("Translate");
+    expect(enToolbar.querySelector('[data-skill="translate"]')!.textContent).toContain("Process");
     expect(enToolbar.querySelector('[data-skill="screenshot"]')!.getAttribute("data-kind")).toBe("image");
 
     // Locale change back to zh re-renders labels without losing toolbar order.
     h.emitData(data("你好", { locale: "zh", skills: ["summarize", "translate"] }));
     expect(document.documentElement.lang).toBe("zh-CN");
     expect(container.querySelector('[data-skill="summarize"]')!.textContent).toContain("总结");
-    expect(container.querySelector('[data-skill="translate"]')!.textContent).toContain("翻译");
+    expect(container.querySelector('[data-skill="translate"]')!.textContent).toContain("处理");
   });
 
   it("runs a translation through the ribbon, streams Markdown safely, then supports stop/retry/copy", async () => {
@@ -209,10 +209,10 @@ describe("PickerWindow (React R2)", () => {
     const panel = screen.getByTestId("picker-panel");
     expect(panel.hasAttribute("hidden")).toBe(false);
     expect(screen.getByTestId("picker-toolbar").hasAttribute("hidden")).toBe(true);
-    expect(screen.getByTestId("picker-panel-title").textContent).toBe("翻译");
+    expect(screen.getByTestId("picker-panel-title").textContent).toBe("处理");
     expect(screen.getByTestId("picker-source").textContent).toContain("原文");
     expect(screen.getByTestId("picker-source").textContent).toContain("这是一段中文原文");
-    expect(screen.getByTestId("picker-loading").textContent).toContain("正在翻译…");
+    expect(screen.getByTestId("picker-loading").textContent).toContain("正在处理…");
     const langControl = screen.getByTestId("picker-lang-control");
     expect(langControl.hasAttribute("hidden")).toBe(false);
     expect((screen.getByTestId("picker-source-lang") as HTMLSelectElement).value).toBe("auto");
@@ -399,12 +399,12 @@ describe("PickerWindow (React R2)", () => {
     h.emitImage({
       requestId: "capture-1",
       action: "translate",
-      label: "翻译",
+      label: "处理",
       targetLang: "auto",
       clipboard: true,
       hint: "截图已复制到剪贴板",
     });
-    expect(screen.getByTestId("picker-panel-title").textContent).toBe("翻译");
+    expect(screen.getByTestId("picker-panel-title").textContent).toBe("处理");
     expect(screen.getByTestId("picker-image-note").textContent).toBe("截图已复制到剪贴板");
     let select = screen.getByTestId("picker-target-lang") as HTMLSelectElement;
     expect(select.value).toBe("");

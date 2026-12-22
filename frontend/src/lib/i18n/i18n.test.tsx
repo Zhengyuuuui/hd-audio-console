@@ -52,7 +52,18 @@ describe("message catalogs", () => {
     expect(en["quick.lang.auto"]).toBe("Auto detect");
     expect(en["quick.history.summary"]).toBe("{count} entries");
     expect(en["quick.history.summaryFiltered"]).toBe("{total} entries, {count} match");
-    expect(en["settings.modelHint"]).toBe("All local AI tasks share {model}");
+    expect(en["settings.modelHint"]).toBe("All local tasks share {model}");
+  });
+
+  it("never show the upstream name or the wording the rebrand removed", () => {
+    for (const [key, value] of Object.entries(zh)) {
+      expect(value, key).not.toMatch(/Lexora|\bAI\b|翻译|聊天/i);
+    }
+    for (const [key, value] of Object.entries(en)) {
+      // `.prompt` values are instructions sent to the model, not labels.
+      if (key.endsWith(".prompt")) continue;
+      expect(value, key).not.toMatch(/Lexora|\bAI\b|\btranslat|\bchat\b/i);
+    }
   });
 });
 
@@ -96,7 +107,7 @@ describe("translate", () => {
       "8 entries, 2 match"
     );
     expect(translate("en", "settings.modelHint", { model: "Qwen3.5" })).toBe(
-      "All local AI tasks share Qwen3.5"
+      "All local tasks share Qwen3.5"
     );
   });
 

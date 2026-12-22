@@ -156,7 +156,7 @@ describe("QuickTranslateWindow", () => {
     await waitFor(() => expect(harness.ready).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId("quick-translate"));
     expect(harness.translate).not.toHaveBeenCalled();
-    expect(await screen.findByRole("alert")).toHaveTextContent("请先输入要翻译的内容");
+    expect(await screen.findByRole("alert")).toHaveTextContent("请先输入要处理的内容");
     expect(screen.getByTestId("quick-source")).toHaveFocus();
   });
 
@@ -181,14 +181,14 @@ describe("QuickTranslateWindow", () => {
     expect(screen.queryByTestId("quick-result-count")).toBeNull();
 
     act(() => harness.emitTranslate({ requestId, type: "done", elapsedMs: 1100 }));
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("处理");
     expect(screen.getByTestId("quick-elapsed")).toHaveTextContent("耗时 1.1 秒");
     expect(screen.getByTestId("quick-source")).toHaveFocus();
     await waitFor(() => expect(harness.historyList).toHaveBeenCalled());
 
     fireEvent.click(screen.getByTestId("quick-copy"));
     await waitFor(() => expect(harness.copy).toHaveBeenCalledWith("**你好**"));
-    expect(await screen.findByText("已复制译文")).toBeInTheDocument();
+    expect(await screen.findByText("已复制结果")).toBeInTheDocument();
   });
 
   it("stops, aborts and ignores every late event from the old request", async () => {
@@ -201,17 +201,17 @@ describe("QuickTranslateWindow", () => {
 
     fireEvent.click(screen.getByTestId("quick-translate"));
     await waitFor(() => expect(harness.abortTranslate).toHaveBeenCalledWith(requestId));
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("处理");
     expect(screen.getByTestId("quick-result")).toHaveTextContent("部分译文");
     expect(screen.getByTestId("quick-elapsed")).toHaveTextContent("—");
-    expect(await screen.findByText("已停止翻译")).toBeInTheDocument();
+    expect(await screen.findByText("已停止处理")).toBeInTheDocument();
 
     act(() => harness.emitTranslate({ requestId, type: "chunk", text: "迟到" }));
     act(() => harness.emitTranslate({ requestId, type: "done", elapsedMs: 100 }));
     expect(screen.getByTestId("quick-result")).toHaveTextContent("部分译文");
     expect(screen.getByTestId("quick-result")).not.toHaveTextContent("迟到");
     expect(screen.getByTestId("quick-elapsed")).toHaveTextContent("—");
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("处理");
   });
 
   it("shows stream errors inline, retries with a new id and drops stale events", async () => {
@@ -233,7 +233,7 @@ describe("QuickTranslateWindow", () => {
     expect(errorBox).toHaveTextContent("网络出错");
     expect(errorBox).toHaveTextContent("检查连接");
     expect(screen.getByTestId("quick-result")).toHaveTextContent("保留");
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("处理");
     expect(screen.getByTestId("quick-elapsed")).toHaveTextContent("—");
 
     fireEvent.click(screen.getByTestId("quick-retry"));
@@ -247,7 +247,7 @@ describe("QuickTranslateWindow", () => {
     expect(screen.getByTestId("quick-result")).not.toHaveTextContent("旧请求");
     expect(screen.getByTestId("quick-result")).toHaveTextContent("新译文");
     act(() => harness.emitTranslate({ requestId: secondId, type: "done", elapsedMs: 500 }));
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("处理");
   });
 
   it("treats a rejected translate command as an inline error", async () => {
@@ -257,7 +257,7 @@ describe("QuickTranslateWindow", () => {
     await waitFor(() => expect(harness.ready).toHaveBeenCalled());
     await startTranslation("Hello");
     await waitFor(() => expect(screen.getByTestId("quick-error")).toHaveTextContent("bridge unavailable"));
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("翻译");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("处理");
   });
 
   it("switches every chrome string on quick-locale without losing content", async () => {
@@ -280,7 +280,7 @@ describe("QuickTranslateWindow", () => {
     // In-flight stream continues across the locale switch.
     act(() => harness.emitTranslate({ requestId, type: "done", elapsedMs: 1100 }));
     expect(screen.getByTestId("quick-elapsed")).toHaveTextContent("Took 1.1s");
-    expect(screen.getByTestId("quick-translate")).toHaveTextContent("Translate");
+    expect(screen.getByTestId("quick-translate")).toHaveTextContent("Process");
   });
 
   it("persists target/source language choices and swaps only a pinned source", async () => {
@@ -425,7 +425,7 @@ describe("QuickTranslateWindow", () => {
     fireEvent.click(clear);
     await waitFor(() => expect(harness.historyClear).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(within(drawer).queryAllByTestId("quick-history-item")).toHaveLength(0));
-    expect(drawer).toHaveTextContent("暂无翻译历史");
+    expect(drawer).toHaveTextContent("暂无处理历史");
     expect(clear).toBeDisabled();
     expect(await screen.findByText("历史已清空")).toBeInTheDocument();
   });

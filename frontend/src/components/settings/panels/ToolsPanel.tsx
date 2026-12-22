@@ -24,7 +24,7 @@ const WEB_PROVIDERS = [
 
 const TTS_PROVIDERS = [
   { id: "deepseek", name: "DeepSeek" },
-  { id: "google", name: "Google 翻译", nameKey: "settings.tools.ttsProviderName.google", badge: "free" },
+  { id: "google", name: "Google 朗读", nameKey: "settings.tools.ttsProviderName.google", badge: "free" },
   { id: "voicerss", name: "VoiceRSS", badge: "freeTier" },
 ] as const;
 

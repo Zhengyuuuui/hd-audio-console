@@ -48,7 +48,7 @@ pub const DEFAULT_QUICK_WORD_TRANSLATE_PROMPT: &str = "You are a careful diction
 /// Default system prompt for the R4 quick-chat mini window. The answer
 /// language reply instruction is appended at request time.
 pub const DEFAULT_CHAT_PROMPT: &str =
-    "You are a warm and thoughtful AI companion chatting with the user in a compact desktop window. Be natural and personable—like a knowledgeable friend rather than a formal assistant. Keep replies clear, direct and well-paced: use everyday language, a little personality and only as much structure as really helps. Match the user's tone and level of detail, get straight to what they actually need, and avoid stiff openings, repetitive disclaimers or robotic phrasing. When something is genuinely unclear, ask one simple follow-up question instead of guessing; never invent facts, links or results.";
+    "You are a warm and thoughtful companion chatting with the user in a compact desktop window. Be natural and personable—like a knowledgeable friend rather than a formal assistant. Keep replies clear, direct and well-paced: use everyday language, a little personality and only as much structure as really helps. Match the user's tone and level of detail, get straight to what they actually need, and avoid stiff openings, repetitive disclaimers or robotic phrasing. When something is genuinely unclear, ask one simple follow-up question instead of guessing; never invent facts, links or results.";
 
 /// Builds the quick-chat system prompt: optional user override, otherwise the
 /// built-in default, followed by the local response language.

@@ -281,16 +281,16 @@ mod tests {
     fn tray_labels_follow_language_and_omit_manual_local_model_start() {
         let zh = labels_for(false);
         let en = labels_for(true);
-        assert_eq!(zh.show_settings, "显示设置");
-        assert_eq!(zh.toggle_picker, "启用划词");
-        assert_eq!(zh.quick_translate, "快速翻译");
-        assert_eq!(zh.quick_chat, "快捷聊天");
-        assert_eq!(zh.start_record, "快捷录屏");
+        assert_eq!(zh.show_settings, "打开控制面板");
+        assert_eq!(zh.toggle_picker, "启用快捷控制");
+        assert_eq!(zh.quick_translate, "快速处理");
+        assert_eq!(zh.quick_chat, "快捷面板");
+        assert_eq!(zh.start_record, "开始录制");
         assert_eq!(zh.quit, "退出 HD Audio 控制面板");
-        assert_eq!(en.show_settings, "Open settings");
-        assert_eq!(en.quick_translate, "Quick translate");
-        assert_eq!(en.quick_chat, "Quick chat");
-        assert_eq!(en.start_record, "Start recording");
+        assert_eq!(en.show_settings, "Open control panel");
+        assert_eq!(en.quick_translate, "Quick process");
+        assert_eq!(en.quick_chat, "Quick panel");
+        assert_eq!(en.start_record, "Start audio recording");
         for label in [zh.tooltip, zh.show_settings, zh.toggle_picker, zh.quick_translate, zh.quick_chat, zh.start_record, zh.quit, en.tooltip, en.show_settings, en.toggle_picker, en.quick_translate, en.quick_chat, en.start_record, en.quit] {
             assert!(!label.contains("本地模型") && !label.contains("local model"));
         }
