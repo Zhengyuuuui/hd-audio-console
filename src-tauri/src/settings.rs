@@ -2517,7 +2517,11 @@ mod tests {
         for version in [6, SETTINGS_VERSION] {
             let mut settings = Settings::default();
             settings.version = version;
-            assert_eq!(settings.normalize(), Settings::default());
+            // This build clamps the capture toolbar to explain-only, so the
+            // normalized default differs from the struct default only there.
+            let mut expected = Settings::default();
+            expected.picker.capture_skills = vec!["explain".to_string()];
+            assert_eq!(settings.normalize(), expected);
         }
     }
 
