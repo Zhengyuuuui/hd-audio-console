@@ -32,7 +32,7 @@ const CDP_PORT = 9349;
 const APP_NAME = "HD Audio 控制面板";
 const API_KEY = "smoke-key";
 const MODEL = "smoke-model";
-const hasBannedWord = (text) => /lexora/i.test(text) || /翻译|聊天|\bAI\b/.test(text);
+const hasBannedWord = (text) => /lexora/i.test(text) || /翻译|聊|\bAI\b/.test(text);
 const KEY = { alt: 0x12, space: 0x20, win: 0x5b, shift: 0x10, x: 0x58 };
 
 const results = [];
@@ -256,6 +256,9 @@ async function main() {
     assert(!hasBannedWord(JSON.stringify(info)), JSON.stringify(info));
     return info.FileDescription;
   });
+
+  // Other windows would end up in the screenshots and hide the test backdrop.
+  ps("(New-Object -ComObject Shell.Application).MinimizeAll()");
 
   // A fresh profile; only the language is fixed so the result does not depend
   // on the machine's locale.

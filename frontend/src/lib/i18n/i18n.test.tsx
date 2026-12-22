@@ -57,7 +57,7 @@ describe("message catalogs", () => {
 
   it("never show the upstream name or the wording the rebrand removed", () => {
     for (const [key, value] of Object.entries(zh)) {
-      expect(value, key).not.toMatch(/Lexora|\bAI\b|翻译|聊天/i);
+      expect(value, key).not.toMatch(/Lexora|\bAI\b|翻译|聊/i);
     }
     for (const [key, value] of Object.entries(en)) {
       // `.prompt` values are instructions sent to the model, not labels.
