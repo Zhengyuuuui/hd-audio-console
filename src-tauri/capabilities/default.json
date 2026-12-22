@@ -1,0 +1,40 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capabilities for the settings, picker, quick-translate panel, screenshot overlay, pinned-window and long-screenshot preview webviews",
+  "windows": [
+    "settings",
+    "picker",
+    "picker-toolbar",
+    "quicktranslate",
+    "chat",
+    "notes",
+    "capture-*",
+    "pin-*",
+    "longshot",
+    "record-bar",
+    "record-frame",
+    "record-click",
+    "record-preview",
+    "record-select",
+    "record-start"
+  ],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-show",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-outer-position",
+    "core:window:allow-outer-size",
+    "core:window:allow-is-maximized",
+    "core:window:allow-is-minimized",
+    "core:webview:default",
+    "dialog:default",
+    "clipboard-manager:default",
+    "opener:default",
+    "notification:default"
+  ]
+}
