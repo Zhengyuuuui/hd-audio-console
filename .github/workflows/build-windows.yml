@@ -1,8 +1,8 @@
 name: Build Windows exe
 
 # 手动运行：Actions → Build Windows exe → Run workflow
-#   release_tag 填 v0.4.5-audio.1 这样的 tag：编译、测试，再发布带 HDAudioConsole.exe 的 Release
-#   release_tag 留空：只编译和测试，exe 在本次运行的 Artifacts 里
+#   release_tag 填 v0.4.5-audio.1 这样的 tag：编译、测试、实际运行一遍 exe，再发布带 HDAudioConsole.exe 的 Release
+#   release_tag 留空：不发布，exe 和运行截图在本次运行的 Artifacts 里
 # 指向 main 的 PR 会自动编译和测试，不会发布。
 
 on:
@@ -112,9 +112,32 @@ jobs:
             }
           ' "$log"
 
+  # 换一台干净的机器，像用户那样直接运行 exe。
+  smoke:
+    name: Run the exe
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: HDAudioConsole
+          path: release
+      - run: node tests/smoke-windows.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: .tmp-ui/smoke/
+          include-hidden-files: true
+
   release:
     name: Publish release
-    needs: build
+    needs: [build, smoke]
     if: inputs.release_tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -133,7 +156,7 @@ jobs:
       - name: Create release
         run: |
           cat > notes.md <<NOTES
-          Windows 10/11 x64 便携版。下载 HDAudioConsole.exe 后双击运行，数据保存在 exe 同级的 data 目录。
+          Windows 10/11 x64 便携版。下载 HDAudioConsole.exe 后双击运行：不会弹出窗口，图标在右下角托盘，双击托盘图标打开控制面板。数据保存在 exe 同级的 data 目录。
 
           - 提交：$GITHUB_SHA
           - SHA-256：$(sha256sum HDAudioConsole.exe | cut -d' ' -f1)
