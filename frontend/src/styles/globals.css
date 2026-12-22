@@ -1,0 +1,203 @@
+@import "../assets/fonts/instrument-sans/font.css";
+@import "../assets/fonts/figtree/font.css";
+@import "../assets/fonts/familjen-grotesk/font.css";
+@import "../assets/fonts/public-sans/font.css";
+@import "./tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--lx-font-ui);
+  background: var(--lx-bg);
+  color: var(--lx-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+ * Floating windows opt into transparency by setting data-window on <html>.
+ * The background lives on the inner surface, never on the document itself.
+ */
+html[data-window],
+html[data-window] body {
+  background: transparent;
+}
+
+html[data-window] body {
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--lx-accent-soft);
+  color: var(--lx-ink);
+}
+
+/* ---- Reusable InfoTip (hover / focus / click) ------------------------- */
+html body .lx-infotip {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  vertical-align: top;
+  line-height: 1;
+}
+
+html body .lx-infotip-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: -2px 0 0 5px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--lx-ink-muted) !important;
+  cursor: help;
+  box-shadow: none !important;
+  transition:
+    color var(--lx-dur-sm, 170ms) var(--lx-out, ease),
+    background-color var(--lx-dur-sm, 170ms) var(--lx-out, ease),
+    transform var(--lx-dur-sm, 170ms) var(--lx-spring, ease);
+}
+
+html body .lx-infotip-trigger:hover,
+html body .lx-infotip[data-open="true"] .lx-infotip-trigger {
+  color: var(--lx-accent) !important;
+  background: color-mix(in srgb, var(--lx-accent) 12%, transparent) !important;
+  transform: translateY(-1px);
+}
+
+html body .lx-infotip-trigger:active {
+  transform: scale(0.92) !important;
+}
+
+html body .lx-infotip-trigger:focus-visible {
+  outline: 1.5px solid var(--lx-ring, var(--lx-accent));
+  outline-offset: 2px;
+}
+
+html body .lx-infotip-bubble {
+  position: fixed;
+  z-index: 1000;
+  display: block;
+  width: max-content;
+  max-width: 286px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--lx-accent) 24%, var(--lx-border));
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.65;
+  letter-spacing: 0.005em;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: var(--lx-shadow-float);
+  pointer-events: none;
+  animation: lx-infotip-in 150ms ease-out backwards;
+}
+
+html body .lx-infotip-bubble[hidden] {
+  display: none !important;
+}
+
+@keyframes lx-infotip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Read-aloud equalizer: the speaker glyph becomes four live bars while audio
+ * is loading or playing. Shared by chat, picker and quick-translate. */
+@keyframes lx-speak-bar {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+    opacity: 0.55;
+  }
+  32% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  64% {
+    transform: scaleY(0.52);
+    opacity: 0.78;
+  }
+}
+
+.lx-speaking-bars {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.lx-speaking-bars > span {
+  display: block;
+  width: 2px;
+  height: 86%;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: center;
+  animation: lx-speak-bar 860ms ease-in-out infinite;
+}
+
+.lx-speaking-bars > span:nth-child(1) {
+  animation-delay: -620ms;
+}
+
+.lx-speaking-bars > span:nth-child(2) {
+  animation-delay: -140ms;
+}
+
+.lx-speaking-bars > span:nth-child(3) {
+  animation-delay: -410ms;
+}
+
+.lx-speaking-bars > span:nth-child(4) {
+  animation-delay: -260ms;
+}
+
+html[data-animations="off"] .lx-speaking-bars > span {
+  animation: none;
+  transform: scaleY(0.62);
+}
+
+/* Provider marks are inline SVGs with their own viewBox; size them from the
+ * wrapper so they render identically in every window and menu. */
+.cx-provider-official-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.cx-provider-official-icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
