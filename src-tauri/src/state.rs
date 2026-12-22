@@ -253,7 +253,9 @@ mod tests {
         let persist = source
             .find("let _ = state.persist_initial_settings()")
             .unwrap();
-        let services = source.find("state.selection.start(").unwrap();
+        let services = source
+            .find("crate::capture::start_hotkey_listener(")
+            .unwrap();
         assert!(identity < load && load < manage && manage < single);
         assert!(single < setup && setup < persist && persist < services);
     }
