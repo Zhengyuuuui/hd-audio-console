@@ -2984,3 +2984,23 @@ html body .st-tools-voice.is-active {
     grid-template-columns: 1fr;
   }
 }
+
+.st-opacity-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.st-opacity-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--lx-accent);
+}
+
+.st-opacity-value {
+  flex: 0 0 auto;
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--lx-ink-secondary);
+}

@@ -11,7 +11,7 @@
 //! reuses the overlay webviews of the previous capture, grabs every monitor and
 //! pre-encodes each one as a **JPEG data URL** on blocking worker threads
 //! before arming the overlays. While the overlay is active
-//! [`crate::selection::SelectionService::set_capture_active`] keeps ordinary
+//! [`crate::picker::PickerState::set_capture_active`] keeps ordinary
 //! input from dismissing the picker (contract §10.1), and a second screenshot
 //! trigger is rejected until the current one ends (contract §11.11.2).
 //! Arming emits `capture-armed {index}`; the page resets itself, fetches the
@@ -67,7 +67,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::engine::{EngineError, EngineService};
 use crate::logger::Logger;
-use crate::selection::{picker_config_with_engine, PickerPayload};
+use crate::picker::{picker_config_with_engine, PickerPayload};
 use crate::settings::{
     normalize_shortcut, parse_shortcut, Settings, Shortcut, ShortcutKey, DEFAULT_REGION_SHORTCUT,
 };
@@ -429,7 +429,7 @@ impl CaptureService {
         // post-processing) owns the screen until its preview is ready. The
         // recording start path symmetrically refuses to start while a
         // screenshot session is active.
-        if state.selection.is_record_active() {
+        if state.picker.is_record_active() {
             state
                 .log
                 .warn("screenshot capture ignored: a screen recording is active");
@@ -462,7 +462,7 @@ impl CaptureService {
         // The picker/settings stay open while the user frames the screenshot;
         // the global input hook must not dismiss them until the flow ends
         // (contract §10.1).
-        state.selection.set_capture_active(true);
+        state.picker.set_capture_active(true);
         let mut flow = CaptureFlowGuard {
             service: self,
             app,
@@ -1269,7 +1269,7 @@ impl CaptureService {
     /// picker/settings open (contract §10.1).
     fn finish_capture(&self, app: &AppHandle) {
         if let Some(state) = app_state(app) {
-            state.selection.set_capture_active(false);
+            state.picker.set_capture_active(false);
         }
     }
 

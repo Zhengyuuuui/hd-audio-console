@@ -6,12 +6,10 @@
  * descriptions.
  */
 export type SectionId =
-  | "overview"
   | "provider"
   | "tools"
   | "record"
   | "notes"
-  | "picker"
   | "quick"
   | "chat"
   | "hotkey"
@@ -19,12 +17,10 @@ export type SectionId =
   | "about";
 
 export const SECTION_IDS: SectionId[] = [
-  "overview",
   "quick",
   "chat",
   "record",
   "notes",
-  "picker",
   "provider",
   "tools",
   "hotkey",
@@ -40,11 +36,6 @@ export interface SectionMeta {
 }
 
 export const SECTION_META: Record<SectionId, SectionMeta> = {
-  overview: {
-    titleKey: "settings.windowTitle",
-    descriptionKey: "settings.page.subtitle",
-    index: "00",
-  },
   provider: {
     titleKey: "settings.card.services.title",
     descriptionKey: "settings.card.services.desc",
@@ -64,11 +55,6 @@ export const SECTION_META: Record<SectionId, SectionMeta> = {
     titleKey: "settings.notes.title",
     descriptionKey: "settings.notes.placeholderDesc",
     index: "10",
-  },
-  picker: {
-    titleKey: "settings.card.picker.title",
-    descriptionKey: "settings.card.picker.desc",
-    index: "02",
   },
   quick: {
     titleKey: "settings.quick.title",

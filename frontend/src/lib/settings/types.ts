@@ -133,7 +133,14 @@ export interface ChatSettings {
   hotkey: string;
   systemPrompt: string;
   pinned: boolean;
+  /** Background opacity of the chat / agent dialog windows (0.6..=1.0). */
+  opacity: number;
   instructions: ChatInstruction[];
+}
+
+export interface AgentSettings {
+  workspaceDir: string;
+  hotkey: string;
 }
 
 export interface NotesSettings {
@@ -190,6 +197,7 @@ export interface Settings {
   capture: { regionShortcut: string };
   quick: QuickSettings;
   chat: ChatSettings;
+  agent?: AgentSettings;
   tools?: ToolsSettings;
   record?: RecordSettings;
   notes?: NotesSettings;

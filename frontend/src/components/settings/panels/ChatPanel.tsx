@@ -226,6 +226,26 @@ export function ChatPanel({ hidden }: { hidden?: boolean }) {
           }
         />
 
+        <Field
+          label={t("settings.chat.opacity")}
+          hint={t("settings.chat.opacityHint")}
+        >
+          <div className="st-opacity-row">
+            <input
+              type="range"
+              min={60}
+              max={100}
+              step={1}
+              value={Math.round((typeof chat.opacity === "number" ? chat.opacity : 1) * 100)}
+              aria-label={t("settings.chat.opacity")}
+              onChange={(event) => form.save({ chat: { opacity: Number(event.target.value) / 100 } })}
+            />
+            <span className="st-opacity-value">
+              {Math.round((typeof chat.opacity === "number" ? chat.opacity : 1) * 100)}%
+            </span>
+          </div>
+        </Field>
+
         <div className="st-quick-prompt">
           <PromptEditor
             title={t("settings.chat.promptLabel")}

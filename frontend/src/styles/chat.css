@@ -28,7 +28,11 @@ html[data-window="chat"] body {
   flex-direction: column;
   overflow: hidden;
   border: 0;
-  background: var(--lx-bg);
+  background: color-mix(
+    in srgb,
+    var(--lx-bg) calc(var(--chat-opacity, 1) * 100%),
+    transparent
+  );
   box-shadow: none;
   border-radius: 0 !important;
 }
@@ -44,7 +48,11 @@ html[data-window="chat"] body {
   gap: 12px;
   padding: 10px 12px 10px 16px;
   border-bottom: 1px solid var(--lx-border);
-  background: var(--lx-bg);
+  background: color-mix(
+    in srgb,
+    var(--lx-bg) calc(var(--chat-opacity, 1) * 100%),
+    transparent
+  );
   cursor: grab;
   user-select: none;
 }

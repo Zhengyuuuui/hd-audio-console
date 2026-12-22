@@ -84,7 +84,7 @@ export interface ChatInstruction {
 export interface ChatReadyResult {
   ok: boolean;
   error?: string;
-  settings?: { enabled: boolean; hotkey: string; systemPrompt: string; pinned?: boolean };
+  settings?: { enabled: boolean; hotkey: string; systemPrompt: string; pinned?: boolean; opacity?: number };
   locale?: string;
   messages?: ChatWireMessage[];
   activeId?: string;

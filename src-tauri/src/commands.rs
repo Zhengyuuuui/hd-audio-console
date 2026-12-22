@@ -116,7 +116,7 @@ pub fn build_state(app: &AppHandle, state: &AppState) -> StatePayload {
         downloads: state.engine.download_state(),
         picker: PickerRuntime {
             visible: crate::windows::is_picker_visible(app),
-            pinned: state.selection.is_panel_pinned(),
+            pinned: state.picker.is_panel_pinned(),
         },
         login_item: LoginItemState {
             supported: login_supported,
@@ -193,7 +193,6 @@ pub fn update_settings(
     if settings.app.animations != previous.app.animations {
         notify_animations(&app, settings.app.animations);
     }
-    state.selection.apply_settings(&settings);
     state.abort_translate();
     if settings.capture.region_shortcut != previous_shortcut {
         sync_capture_hotkey(&app, &state, &settings);
@@ -203,10 +202,12 @@ pub fn update_settings(
     {
         crate::chat::sync_hotkey(&app, &settings);
     }
+    if settings.agent.hotkey != previous.agent.hotkey {
+        crate::agent::sync_hotkey(&app, &settings);
+    }
     // The panel lives outside the settings window: push the resolved language
     // when the patch actually switched it (raw `system` may resolve the same).
     if previous_language != settings.effective_language() {
-        notify_quick_locale(&app, settings.effective_language());
         notify_chat_locale(&app, settings.effective_language());
     }
     // Switching the local model restarts a running engine automatically so the
@@ -254,9 +255,6 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     let previous = state.settings.get();
     let previous_language = previous.effective_language();
     let previous_shortcut = previous.capture.region_shortcut;
-    // Resetting settings aborts any in-flight countdown/recording/processing
-    // (and kills its FFmpeg child); completed files on disk are untouched.
-    crate::record::abort_active(&app);
     let settings = state.settings.reset();
     if settings.app.animations != previous.app.animations {
         notify_animations(&app, settings.app.animations);
@@ -266,7 +264,6 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
         settings.app.start_at_login,
         crate::autostart::set_enabled,
     );
-    state.selection.apply_settings(&settings);
     if settings.capture.region_shortcut != previous_shortcut {
         sync_capture_hotkey(&app, &state, &settings);
     }
@@ -275,8 +272,10 @@ pub fn reset_settings(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result
     {
         crate::chat::sync_hotkey(&app, &settings);
     }
+    if settings.agent.hotkey != previous.agent.hotkey {
+        crate::agent::sync_hotkey(&app, &settings);
+    }
     if previous_language != settings.effective_language() {
-        notify_quick_locale(&app, settings.effective_language());
         notify_chat_locale(&app, settings.effective_language());
     }
     crate::tray::refresh(&app);
@@ -356,17 +355,6 @@ fn archive_online_before_patch(patch: &mut Value, previous: &crate::settings::Se
     if let Ok(value) = serde_json::to_value(&previous.provider.online) {
         profiles.insert(previous.provider.online.preset.clone(), value);
     }
-}
-
-/// Pushes the effective UI language to the quick-translate panel after a
-/// settings change. `emit_to` delivers to the panel's webview regardless of
-/// window visibility, so a hidden panel re-renders before its next `quick-show`.
-fn notify_quick_locale(app: &AppHandle, locale: &str) {
-    let _ = app.emit_to(
-        crate::quicktranslate::QUICK_LABEL,
-        crate::quicktranslate::EVENT_LOCALE,
-        json!({ "locale": locale }),
-    );
 }
 
 fn notify_chat_locale(app: &AppHandle, locale: &str) {
@@ -1275,7 +1263,7 @@ pub fn picker_toolbar_run_skill(
     if skill.is_empty() {
         return json!({ "ok": false, "error": "没有可执行的工具。" });
     }
-    let Some(payload) = state.selection.last_selection() else {
+    let Some(payload) = state.picker.last_selection() else {
         return json!({ "ok": false, "error": "划词内容已失效，请重新选择文本。" });
     };
     crate::windows::hide_toolbar(&app);
@@ -1303,21 +1291,21 @@ fn persist_panel_pinned(
 /// runtime pin and only reports the error.
 #[tauri::command]
 pub fn picker_pin(state: State<'_, Arc<AppState>>, pinned: bool, remember: Option<bool>) -> Value {
-    state.selection.set_panel_pinned(pinned);
+    state.picker.set_panel_pinned(pinned);
     let mut error: Option<String> = None;
     if remember == Some(true) {
         match persist_panel_pinned(&state.settings, pinned) {
-            Ok(updated) => state.selection.apply_settings(&updated),
+            Ok(_updated) => {}
             Err(message) => error = Some(format!("保存固定面板偏好失败：{message}")),
         }
     }
     match error {
         Some(message) => json!({
             "ok": false,
-            "pinned": state.selection.is_panel_pinned(),
+            "pinned": state.picker.is_panel_pinned(),
             "error": message,
         }),
-        None => json!({ "ok": true, "pinned": state.selection.is_panel_pinned() }),
+        None => json!({ "ok": true, "pinned": state.picker.is_panel_pinned() }),
     }
 }
 
@@ -1325,7 +1313,7 @@ pub fn picker_pin(state: State<'_, Arc<AppState>>, pinned: bool, remember: Optio
 /// global input hook no longer dismisses the picker (sticky panel).
 #[tauri::command]
 pub fn picker_panel_state(state: State<'_, Arc<AppState>>, open: bool) -> Value {
-    state.selection.set_panel_open(open);
+    state.picker.set_panel_open(open);
     json!({ "ok": true })
 }
 
@@ -1884,7 +1872,6 @@ pub fn picker_disable_in_app(
         .update_json(json!({ "picker": { "blacklist": blacklist } }))
     {
         Ok(updated) => {
-            state.selection.apply_settings(&updated);
             notify_changed(&app);
             json!({ "ok": true })
         }
@@ -1899,7 +1886,6 @@ pub fn picker_disable_tool(app: AppHandle, state: State<'_, Arc<AppState>>) -> V
         .update_json(json!({ "picker": { "enabled": false } }))
     {
         Ok(updated) => {
-            state.selection.apply_settings(&updated);
             crate::windows::hide_picker(&app);
             notify_changed(&app);
             toast(
@@ -1917,42 +1903,6 @@ pub fn picker_disable_tool(app: AppHandle, state: State<'_, Arc<AppState>>) -> V
 // Quick-translate panel commands (docs/quick-translate.md §4)
 // ---------------------------------------------------------------------------
 
-/// Resolves the target of a `quick_translate` request: an explicit concrete
-/// language wins, anything else (`auto`, unknown, empty) falls back to the
-/// remembered panel target (which settings normalization keeps concrete).
-fn resolve_quick_target(requested: &str, remembered: &str, text: &str, ui_lang: &str) -> String {
-    let requested = requested.trim().to_ascii_lowercase();
-    if requested == "auto" {
-        return crate::engine::resolve_auto_target_lang(text, ui_lang);
-    }
-    if !requested.is_empty() && crate::settings::TARGET_LANGS.contains(&requested.as_str()) {
-        return requested;
-    }
-    let remembered = remembered.trim().to_ascii_lowercase();
-    if remembered != "auto" && crate::settings::TARGET_LANGS.contains(&remembered.as_str()) {
-        remembered
-    } else {
-        crate::engine::resolve_auto_target_lang(text, ui_lang)
-    }
-}
-
-/// Resolves the source language of a `quick_translate` request: an explicit
-/// supported `sourceLang` wins, empty/`auto`/unknown falls back to the
-/// remembered `quick.sourceLang`, and `auto` there is detected from the text.
-/// The result is always concrete (never `auto`) — history and prompts need it.
-fn resolve_quick_source(text: &str, requested: &str, remembered: &str) -> &'static str {
-    let requested = requested.trim().to_ascii_lowercase();
-    let chosen = if requested != "auto"
-        && !requested.is_empty()
-        && crate::settings::SOURCE_LANGS.contains(&requested.as_str())
-    {
-        requested
-    } else {
-        remembered.trim().to_ascii_lowercase()
-    };
-    crate::quicktranslate::resolve_source_lang(text, &chosen)
-}
-
 /// Refreshes the renderer configuration: the `quick` settings block (schema v10
 /// now includes `sourceLang` / `wordLookupPrompt`) plus the built-in English
 /// paragraph default prompt (`promptDefault`, with its `{source}` / `{target}`
@@ -1969,6 +1919,7 @@ pub fn chat_ready(state: State<'_, Arc<AppState>>) -> Value {
             "hotkey": settings.chat.hotkey,
             "systemPrompt": settings.chat.system_prompt,
             "pinned": settings.chat.pinned,
+            "opacity": settings.chat.opacity,
         },
         "locale": settings.effective_language(),
         "messages": view.messages,
@@ -2035,34 +1986,6 @@ pub fn chat_set_hotkey(app: AppHandle, shortcut: String) -> Value {
             "hint": hint,
         }),
     }
-}
-
-#[tauri::command]
-pub fn notes_set_hotkey(app: AppHandle, shortcut: String) -> Value {
-    match crate::notes::set_hotkey(&app, &shortcut) {
-        crate::notes::SetHotkeyOutcome::Applied { shortcut, warning } => match warning {
-            Some(warning) => json!({ "ok": true, "shortcut": shortcut, "hint": warning }),
-            None => json!({ "ok": true, "shortcut": shortcut }),
-        },
-        crate::notes::SetHotkeyOutcome::Failed { shortcut, error, hint } => json!({
-            "ok": false,
-            "shortcut": shortcut,
-            "error": error,
-            "hint": hint,
-        }),
-    }
-}
-
-#[tauri::command]
-pub fn notes_show(app: AppHandle) -> Value {
-    crate::notes::show(&app);
-    json!({ "ok": true })
-}
-
-#[tauri::command]
-pub fn notes_hide(app: AppHandle) -> Value {
-    crate::notes::hide(&app);
-    json!({ "ok": true })
 }
 
 #[tauri::command]
@@ -2329,7 +2252,6 @@ pub fn chat_select_provider(
         });
         return match state.settings.update_json(patch) {
             Ok(settings) => {
-                state.selection.apply_settings(&settings);
                 state.log.info(&format!("chat model service switched: {}", id));
                 crate::tray::refresh(&app);
                 broadcast_state(&app, &state);
@@ -2355,7 +2277,6 @@ pub fn chat_select_provider(
     };
     match state.settings.update_json(patch) {
         Ok(settings) => {
-            state.selection.apply_settings(&settings);
             state
                 .log
                 .info(&format!("chat model service switched: {}", id));
@@ -2503,213 +2424,170 @@ pub fn chat_abort(state: State<'_, Arc<AppState>>, request_id: String) -> Value 
     json!({ "ok": true })
 }
 
+
+// ---------------------------------------------------------------------------
+// Local-file agent window
+// ---------------------------------------------------------------------------
+
 #[tauri::command]
-pub fn quick_ready(state: State<'_, Arc<AppState>>) -> Value {
+pub fn agent_ready(state: State<'_, Arc<AppState>>) -> Value {
     let settings = state.settings.get();
+    let status = state.engine.status();
+    let view = state.agent_store.view();
     json!({
         "ok": true,
+        "settings": {
+            "opacity": settings.chat.opacity,
+            "workspaceDir": settings.agent.workspace_dir,
+            "hotkey": settings.agent.hotkey,
+        },
         "locale": settings.effective_language(),
-        "quick": settings.quick,
-        "promptDefault": crate::engine::DEFAULT_QUICK_TRANSLATE_PROMPT,
+        "activeId": view.active_id,
+        "sessions": view.sessions,
+        "messages": view.messages,
+        "provider": {
+            "mode": status.mode,
+            "label": status.provider_label,
+            "ready": status.ready,
+            "localState": status.local_state,
+            "hint": status.hint,
+            "onlineConfigured": status.online_configured,
+        },
     })
 }
 
-/// Shows + focuses the panel. The panel does not open while `quick.enabled` is
-/// off (contract §7: disabled means "hotkey not registered, panel not shown").
 #[tauri::command]
-pub fn quick_open(app: AppHandle, state: State<'_, Arc<AppState>>) -> Value {
-    if !state.settings.get().quick.enabled {
-        return json!({
-            "ok": false,
-            "error": "快速处理已关闭。",
-            "hint": "请在设置中启用快速处理后再试。",
-        });
-    }
-    crate::quicktranslate::show(&app);
+pub fn agent_open(app: AppHandle) -> Value {
+    crate::agent::show(&app);
     json!({ "ok": true })
 }
 
-/// Hides the panel (renderer `Esc` / title-bar close) and aborts its stream.
 #[tauri::command]
-pub fn quick_hide(app: AppHandle) -> Value {
-    crate::quicktranslate::hide(&app);
+pub fn agent_hide(app: AppHandle) -> Value {
+    crate::agent::hide(&app);
     json!({ "ok": true })
 }
 
-/// Renderer-controlled panel size (contract §4 `quick_resize`): `width`/`height`
-/// are logical (CSS) pixels. The shell converts them to physical pixels, clamps
-/// them to `[640,1600]×[420,min(760, work-area height-80)]` and keeps the window
-/// inside the virtual desktop; the applied logical size is returned.
 #[tauri::command]
-pub fn quick_resize(app: AppHandle, width: f64, height: f64) -> Value {
-    match crate::quicktranslate::resize(&app, width, height) {
-        Some((width, height)) => json!({ "ok": true, "width": width, "height": height }),
-        None => json!({
-            "ok": false,
-            "error": "快速处理窗口不可用。",
+pub fn agent_new_session(state: State<'_, Arc<AppState>>) -> Value {
+    let view = state.agent_store.new_session();
+    json!({
+        "ok": true,
+        "activeId": view.active_id,
+        "sessions": view.sessions,
+        "messages": view.messages,
+    })
+}
+
+#[tauri::command]
+pub fn agent_select_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
+    match state.agent_store.select(&id) {
+        Some(view) => json!({
+            "ok": true,
+            "activeId": view.active_id,
+            "sessions": view.sessions,
+            "messages": view.messages,
         }),
+        None => json!({ "ok": false, "error": "会话不存在。" }),
     }
 }
 
-/// Drags the borderless panel by a logical-pixel delta (contract §4
-/// `quick_drag_panel`); the top bar calls this while the user moves the window.
 #[tauri::command]
-pub fn quick_drag_panel(app: AppHandle, dx: f64, dy: f64) -> Value {
-    if crate::quicktranslate::drag_panel(&app, dx, dy) {
-        json!({ "ok": true })
-    } else {
-        json!({ "ok": false })
+pub fn agent_delete_session(state: State<'_, Arc<AppState>>, id: String) -> Value {
+    let view = state.agent_store.delete(&id);
+    json!({
+        "ok": true,
+        "activeId": view.active_id,
+        "sessions": view.sessions,
+        "messages": view.messages,
+    })
+}
+
+#[tauri::command]
+pub fn agent_rename_session(state: State<'_, Arc<AppState>>, id: String, title: String) -> Value {
+    match state.agent_store.rename(&id, &title) {
+        Some(view) => json!({
+            "ok": true,
+            "activeId": view.active_id,
+            "sessions": view.sessions,
+            "messages": view.messages,
+        }),
+        None => json!({ "ok": false, "error": "重命名失败。" }),
     }
 }
 
-/// Toggles the panel's "always on top" state and remembers it in
-/// `quick.pinned` (contract §2/§4).
 #[tauri::command]
-pub fn quick_pin(app: AppHandle, state: State<'_, Arc<AppState>>, pinned: bool) -> Value {
-    if !crate::quicktranslate::set_pinned(&app, pinned) {
-        return json!({
-            "ok": false,
-            "pinned": false,
-            "error": "快速处理窗口不可用。",
-        });
+pub fn agent_set_workspace(state: State<'_, Arc<AppState>>, path: String) -> Value {
+    let trimmed = path.trim();
+    if trimmed.is_empty() || !std::path::Path::new(trimmed).is_dir() {
+        return json!({ "ok": false, "error": "所选路径不是有效文件夹。" });
     }
-    match state
-        .settings
-        .update_json(json!({ "quick": { "pinned": pinned } }))
-    {
-        Ok(_) => json!({ "ok": true, "pinned": pinned }),
-        Err(error) => {
-            state
-                .log
-                .warn(&format!("quick pin preference not persisted: {error}"));
-            json!({
-                "ok": false,
-                "pinned": pinned,
-                "error": format!("保存置顶偏好失败：{error}"),
-            })
+    match state.settings.update_json(serde_json::json!({
+        "agent": { "workspaceDir": trimmed }
+    })) {
+        Ok(updated) => json!({ "ok": true, "workspaceDir": updated.agent.workspace_dir }),
+        Err(error) => json!({ "ok": false, "error": format!("保存工作区失败：{error}") }),
+    }
+}
+
+#[tauri::command]
+pub fn agent_pick_workspace(app: AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .blocking_pick_folder()
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFileInput {
+    pub name: String,
+    pub content: String,
+}
+
+fn agent_openai_message(message: &crate::agent::AgentMessage) -> Value {
+    if message.role == "user" && !message.images.is_empty() {
+        let mut parts: Vec<Value> = vec![json!({ "type": "text", "text": message.content })];
+        for image in &message.images {
+            parts.push(json!({
+                "type": "image_url",
+                "image_url": { "url": format!("data:{};base64,{}", image.mime, image.data) }
+            }));
         }
+        json!({ "role": "user", "content": parts })
+    } else {
+        json!({ "role": message.role, "content": message.content })
     }
 }
 
-/// Normalizes + re-registers the panel hotkey and persists the canonical value;
-/// an invalid combination falls back to `Alt+Space`, a conflict keeps the
-/// previous shortcut (contract §3/§4).
-#[tauri::command]
-pub fn quick_set_hotkey(app: AppHandle, shortcut: String) -> Value {
-    match crate::quicktranslate::set_hotkey(&app, &shortcut) {
-        crate::quicktranslate::SetHotkeyOutcome::Applied { shortcut, warning } => match warning {
-            Some(warning) => json!({ "ok": true, "shortcut": shortcut, "hint": warning }),
-            None => json!({ "ok": true, "shortcut": shortcut }),
-        },
-        crate::quicktranslate::SetHotkeyOutcome::Failed {
-            shortcut,
-            error,
-            hint,
-        } => json!({
-            "ok": false,
-            "shortcut": shortcut,
-            "error": error,
-            "hint": hint,
-        }),
+fn agent_truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_string()
+    } else {
+        let mut out: String = text.chars().take(max).collect();
+        out.push('…');
+        out
     }
 }
 
-/// Remembers the panel's target language (`auto` = detect per request).
 #[tauri::command]
-pub fn quick_set_target_lang(state: State<'_, Arc<AppState>>, target_lang: String) -> Value {
-    let language = target_lang.trim().to_ascii_lowercase();
-    if !crate::settings::TARGET_LANGS.contains(&language.as_str()) {
-        return json!({
-            "ok": false,
-            "error": "不支持的目标语言。",
-            "hint": "请选择自动识别或一种受支持的目标语言。",
-        });
-    }
-    match state
-        .settings
-        .update_json(json!({ "quick": { "targetLang": language } }))
-    {
-        Ok(settings) => json!({ "ok": true, "targetLang": settings.quick.target_lang }),
-        Err(error) => json!({
-            "ok": false,
-            "error": format!("保存目标语言失败：{error}"),
-        }),
-    }
-}
-
-/// Remembers the panel's source language (`auto` = detect per request). Every
-/// [`crate::settings::SOURCE_LANGS`] entry is accepted; anything else is
-/// rejected so the renderer can roll its select back.
-#[tauri::command]
-pub fn quick_set_source_lang(state: State<'_, Arc<AppState>>, source_lang: String) -> Value {
-    let language = source_lang.trim().to_ascii_lowercase();
-    if !crate::settings::SOURCE_LANGS.contains(&language.as_str()) {
-        return json!({
-            "ok": false,
-            "error": "不支持的源语言。",
-            "hint": "请从源语言列表中选择，或选择「自动识别」。",
-        });
-    }
-    match state
-        .settings
-        .update_json(json!({ "quick": { "sourceLang": language } }))
-    {
-        Ok(settings) => json!({ "ok": true, "sourceLang": settings.quick.source_lang }),
-        Err(error) => json!({
-            "ok": false,
-            "error": format!("保存源语言失败：{error}"),
-        }),
-    }
-}
-
-/// Starts a streaming quick translation. Returns immediately; chunks, errors
-/// and the final `done` (`elapsedMs` included) are pushed as
-/// `translate-event` **targeted at the quick panel** (contract §4). A completed
-/// stream writes one history entry; cancelled or failed streams never do
-/// (contract §5).
-#[tauri::command]
-pub fn quick_translate(
+pub fn agent_send(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     request_id: String,
-    text: String,
-    target_lang: String,
-    source_lang: Option<String>,
+    session_id: String,
+    content: String,
+    images: Vec<crate::agent::AgentImage>,
+    files: Vec<AgentFileInput>,
 ) -> Value {
-    let text = text.trim().to_string();
-    if text.is_empty() {
-        return json!({
-            "ok": false,
-            "error": "没有可处理的文本。",
-            "hint": "请输入要处理的内容后再试。",
-        });
+    let request_id = request_id.trim().to_string();
+    if request_id.is_empty() {
+        return json!({ "ok": false, "error": "缺少请求标识。", "hint": "请重试。" });
     }
-    let settings = state.settings.get();
-    let target = resolve_quick_target(
-        &target_lang,
-        &settings.quick.target_lang,
-        &text,
-        settings.effective_language(),
-    );
-    let remembered_source = settings.quick.source_lang.clone();
-    let paragraph_prompt = settings.quick.prompt.clone();
-    let word_prompt = settings.quick.word_lookup_prompt.clone();
-    // Contract §4: an over-long paste is truncated to 20 000 characters, never
-    // rejected, and history stores the same truncated source.
-    let source = crate::engine::truncate_chars(&text, crate::engine::QUICK_MAX_TEXT_CHARS);
-    // The resolved source is always concrete: explicit request language, else
-    // the remembered setting, else offline detection. History stores this value.
-    let resolved_source = resolve_quick_source(
-        &source,
-        source_lang.as_deref().unwrap_or_default(),
-        &remembered_source,
-    )
-    .to_string();
-
-    // Only one stream at a time: abort the previous request (the slot is shared
-    // with the picker, so a new request always wins).
-    state.abort_translate();
-
+    if content.trim().is_empty() && images.is_empty() && files.is_empty() {
+        return json!({ "ok": false, "error": "没有可发送的内容。", "hint": "请输入内容或附加图片/文件。" });
+    }
+    state.abort_agent();
     let engine = state.engine.clone();
     let task_state = state.inner().clone();
     let task_app = app.clone();
@@ -2717,106 +2595,205 @@ pub fn quick_translate(
     let handle = tauri::async_runtime::spawn(async move {
         let emit = |payload: Value| {
             let _ = task_app.emit_to(
-                crate::quicktranslate::QUICK_LABEL,
-                crate::quicktranslate::EVENT_TRANSLATE,
+                crate::agent::AGENT_LABEL,
+                crate::agent::EVENT_STREAM,
                 payload,
             );
         };
         let started = std::time::Instant::now();
-        let mut answer = String::new();
-        match engine
-            .quick_translate_stream(
-                &source,
-                &resolved_source,
-                &target,
-                &paragraph_prompt,
-                &word_prompt,
-            )
-            .await
-        {
-            Ok(mut stream) => {
-                while let Some(item) = stream.next().await {
-                    match item {
-                        Ok(chunk) => {
-                            if chunk.is_empty() {
-                                continue;
-                            }
-                            answer.push_str(&chunk);
-                            emit(json!({
-                                "requestId": rid.clone(),
-                                "type": "chunk",
-                                "text": chunk,
-                            }));
-                        }
-                        Err(error) => {
-                            task_state.log.warn(&format!(
-                                "quick translate failed: action=quick_translate request={rid} error={}",
-                                error.message
-                            ));
-                            emit(json!({
-                                "requestId": rid.clone(),
-                                "type": "error",
-                                "message": error.message,
-                                "hint": error.hint,
-                            }));
-                            return;
-                        }
-                    }
-                }
-                let elapsed_ms = started.elapsed().as_millis() as u64;
-                // Write history before `done`: the renderer refreshes its list
-                // on `done` and must already see this entry.
-                let entry = crate::quicktranslate::HistoryEntry {
-                    id: crate::quicktranslate::new_entry_id(),
-                    source: source.clone(),
-                    target: crate::engine::truncate_chars(
-                        &answer,
-                        crate::engine::QUICK_MAX_TEXT_CHARS,
-                    ),
-                    source_lang: resolved_source.clone(),
-                    target_lang: target.clone(),
-                    created_at: crate::quicktranslate::now_millis(),
-                    elapsed_ms,
-                };
-                if let Err(error) = task_state.quick_history.add(entry) {
-                    task_state
-                        .log
-                        .warn(&format!("quick history write failed: {error}"));
-                }
-                task_state.log.info(&format!(
-                    "quick translate done: action=quick_translate request={rid} chars={} source={resolved_source} target={target} elapsed_ms={elapsed_ms}",
-                    source.chars().count()
-                ));
-                emit(json!({
-                    "requestId": rid,
-                    "type": "done",
-                    "elapsedMs": elapsed_ms,
-                }));
-            }
-            Err(error) => {
-                task_state.log.warn(&format!(
-                    "quick translate failed: action=quick_translate request={rid} error={}",
-                    error.message
-                ));
+        let settings = task_state.settings.get();
+        let workspace = settings.agent.workspace_dir.trim().to_string();
+        let root = match std::path::Path::new(&workspace).canonicalize() {
+            Ok(path) if path.is_dir() => path,
+            _ => {
                 emit(json!({
                     "requestId": rid,
                     "type": "error",
-                    "message": error.message,
-                    "hint": error.hint,
+                    "message": "尚未设置工作区文件夹。",
+                    "hint": "请先在侧栏选择一个文件夹作为工作区。",
+                }));
+                return;
+            }
+        };
+        let session_id = if task_state.agent_store.messages_for(&session_id).is_empty()
+            && task_state
+                .agent_store
+                .view()
+                .sessions
+                .iter()
+                .all(|session| session.id != session_id)
+        {
+            task_state.agent_store.new_session().active_id.unwrap_or_default()
+        } else {
+            session_id
+        };
+        let mut history: Vec<crate::agent::AgentMessage> =
+            task_state.agent_store.messages_for(&session_id);
+        let mut total_chars: usize = history.iter().map(|m| m.content.chars().count()).sum();
+        while history.len() > 30 || (history.len() > 1 && total_chars > 60_000) {
+            let removed = history.remove(0);
+            total_chars = total_chars.saturating_sub(removed.content.chars().count());
+        }
+        let answer_language = if settings.effective_language() == "en" {
+            "English"
+        } else {
+            "Simplified Chinese"
+        };
+        let mut work: Vec<Value> = vec![json!({
+            "role": "system",
+            "content": format!(
+                "You are a coding assistant with local file tools. The workspace root is {}. \
+                 All file paths are relative to it. Use list_dir, read_file, search_text to inspect \
+                 before changing anything; use write_file / edit_file to change files and \
+                 run_command to execute shell commands (PowerShell on Windows) in the workspace. \
+                 Never invent file contents: read first. After finishing, briefly summarize what \
+                 you changed and why. Answer in {answer_language}.",
+                root.display()
+            ),
+        })];
+        for message in &history {
+            work.push(agent_openai_message(message));
+        }
+        let mut user_text = content.trim().to_string();
+        for file in &files {
+            user_text.push_str(&format!(
+                "\n\n--- 附件文件：{} ---\n{}",
+                file.name,
+                file.content
+            ));
+        }
+        let user_message = crate::agent::AgentMessage {
+            role: "user".to_string(),
+            content: content.trim().to_string(),
+            images: images.clone(),
+            attachments: files
+                .iter()
+                .map(|file| crate::agent::AgentAttachment {
+                    name: file.name.clone(),
+                    kind: "file".to_string(),
+                })
+                .collect(),
+        };
+        work.push(agent_openai_message(&user_message));
+        let mut final_text: Option<String> = None;
+        for _round in 0..10 {
+            let completion = match engine
+                .agent_completion(&settings, work.clone(), crate::agent::tool_definitions())
+                .await
+            {
+                Ok(completion) => completion,
+                Err(error) => {
+                    task_state.log.warn(&format!(
+                        "agent completion failed: request={rid} error={}",
+                        error.message
+                    ));
+                    emit(json!({
+                        "requestId": rid,
+                        "type": "error",
+                        "message": error.message,
+                        "hint": error.hint,
+                    }));
+                    return;
+                }
+            };
+            if completion.tool_calls.is_empty() {
+                final_text = completion.content;
+                break;
+            }
+            work.push(json!({
+                "role": "assistant",
+                "content": completion.content.clone().unwrap_or_default(),
+                "tool_calls": completion.tool_calls,
+            }));
+            for call in work
+                .last()
+                .and_then(|message| message.get("tool_calls"))
+                .and_then(|calls| calls.as_array())
+                .cloned()
+                .unwrap_or_default()
+            {
+                let id = call
+                    .get("id")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let name = call
+                    .pointer("/function/name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let args_text = match call.pointer("/function/arguments") {
+                    Some(Value::String(text)) => text.clone(),
+                    Some(other) => other.to_string(),
+                    None => "{}".to_string(),
+                };
+                let args: Value =
+                    serde_json::from_str(args_text.trim()).unwrap_or_else(|_| json!({}));
+                emit(json!({
+                    "requestId": rid.clone(),
+                    "type": "tool",
+                    "name": name,
+                    "args": agent_truncate(&args_text, 200),
+                    "status": "running",
+                }));
+                let result = crate::agent::execute_tool(&name, &args, &root).await;
+                emit(json!({
+                    "requestId": rid.clone(),
+                    "type": "tool",
+                    "name": name,
+                    "args": agent_truncate(&args_text, 200),
+                    "status": "done",
+                    "result": agent_truncate(&result, 600),
+                }));
+                work.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": result,
                 }));
             }
         }
+        let Some(answer) = final_text.filter(|text| !text.trim().is_empty()) else {
+            emit(json!({
+                "requestId": rid,
+                "type": "error",
+                "message": "工具调用轮次过多或模型没有返回内容。",
+                "hint": "请把任务拆小后重试。",
+            }));
+            return;
+        };
+        task_state.agent_store.append_turn(
+            &session_id,
+            user_message,
+            crate::agent::AgentMessage {
+                role: "assistant".to_string(),
+                content: answer.clone(),
+                images: Vec::new(),
+                attachments: Vec::new(),
+            },
+        );
+        emit(json!({
+            "requestId": rid.clone(),
+            "type": "chunk",
+            "text": answer,
+        }));
+        task_state.log.info(&format!(
+            "agent done: request={rid} chars={} elapsed_ms={}",
+            answer.chars().count(),
+            started.elapsed().as_millis()
+        ));
+        emit(json!({
+            "requestId": rid,
+            "type": "done",
+            "elapsedMs": started.elapsed().as_millis() as u64,
+        }));
     });
-
-    *lock(&state.translate_task) = Some(TranslateTask { request_id, handle });
+    *lock(&state.agent_task) = Some(TranslateTask { request_id, handle });
     json!({ "ok": true })
 }
 
-/// Aborts the panel stream (same shared slot as the picker). `requestId` only
-/// aborts when it still is the current request.
 #[tauri::command]
-pub fn quick_abort_translate(state: State<'_, Arc<AppState>>, request_id: String) -> Value {
-    let mut guard = lock(&state.translate_task);
+pub fn agent_abort(state: State<'_, Arc<AppState>>, request_id: String) -> Value {
+    let mut guard = lock(&state.agent_task);
     let matches_current = guard
         .as_ref()
         .map(|task| task.request_id == request_id)
@@ -2829,58 +2806,11 @@ pub fn quick_abort_translate(state: State<'_, Arc<AppState>>, request_id: String
     json!({ "ok": true })
 }
 
-/// Translation history, newest first (contract §5).
-#[tauri::command]
-pub fn quick_history_list(state: State<'_, Arc<AppState>>) -> Value {
-    json!({ "ok": true, "entries": state.quick_history.list() })
-}
-
-#[tauri::command]
-pub fn quick_history_delete(state: State<'_, Arc<AppState>>, id: String) -> Value {
-    match state.quick_history.delete(id.trim()) {
-        Ok(_) => json!({ "ok": true }),
-        Err(error) => json!({
-            "ok": false,
-            "error": format!("删除处理历史失败：{error}"),
-        }),
-    }
-}
-
-#[tauri::command]
-pub fn quick_history_clear(state: State<'_, Arc<AppState>>) -> Value {
-    match state.quick_history.clear() {
-        Ok(()) => json!({ "ok": true }),
-        Err(error) => json!({
-            "ok": false,
-            "error": format!("清空处理历史失败：{error}"),
-        }),
-    }
-}
-
-/// Writes text (e.g. the streamed translation) to the system clipboard.
-#[tauri::command]
-pub fn quick_copy(app: AppHandle, text: String) -> Value {
-    match app.clipboard().write_text(text) {
-        Ok(()) => json!({ "ok": true }),
-        Err(error) => json!({
-            "ok": false,
-            "error": format!("复制到剪贴板失败：{error}"),
-        }),
-    }
-}
-
-/// Opens the settings window from the panel.
-#[tauri::command]
-pub fn quick_open_settings(app: AppHandle) -> Value {
-    crate::windows::show_settings(&app);
-    json!({ "ok": true })
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         archive_online_before_patch, chat_profile_configured, persist_panel_pinned,
-        picker_surface_label, resolve_quick_source, resolve_quick_target, saved_online_key_for,
+        picker_surface_label, saved_online_key_for,
         sync_reset_autostart,
     };
     use crate::settings::Settings;
@@ -2990,56 +2920,6 @@ mod tests {
         assert!(!cleared.picker.panel_pinned);
         let reloaded = crate::settings::SettingsStore::load(file);
         assert!(!reloaded.get().picker.panel_pinned);
-    }
-
-    #[test]
-    fn quick_translate_target_uses_interface_language_rule() {
-        // A concrete requested language wins.
-        assert_eq!(resolve_quick_target("ja", "zh", "hello", "zh"), "ja");
-        assert_eq!(resolve_quick_target(" ZH-HANT ", "zh", "hello", "zh"), "zh-hant");
-        // Explicit `auto` ignores the remembered target and follows the new rule.
-        assert_eq!(resolve_quick_target("auto", "ja", "这是中文。", "zh"), "en");
-        assert_eq!(resolve_quick_target("auto", "ja", "Hello world.", "zh"), "zh");
-        assert_eq!(
-            resolve_quick_target("auto", "zh", "日本語のテキストです。", "zh"),
-            "zh"
-        );
-        // English interface: foreign text → English; English → English.
-        assert_eq!(resolve_quick_target("auto", "zh", "Hello world.", "en"), "en");
-        // Unknown/empty requests fall back to the remembered concrete target.
-        assert_eq!(resolve_quick_target("", "de", "hello", "zh"), "de");
-        assert_eq!(resolve_quick_target("xx", "fr", "hello", "zh"), "fr");
-        // No usable remembered target: auto rule again.
-        assert_eq!(resolve_quick_target("", "nonsense", "Hello world.", "zh"), "zh");
-        assert_eq!(resolve_quick_target("auto", "auto", "这是中文。", "zh"), "en");
-    }
-
-    #[test]
-    fn quick_translate_source_prefers_request_then_remembered_then_detection() {
-        let swedish = "Hej! Det är en verkligen underbar dag. Önskar dig en god morgon...";
-        // 1. An explicit, supported request language wins without detection.
-        assert_eq!(resolve_quick_source("hello world", "sv", "auto"), "sv");
-        assert_eq!(resolve_quick_source(swedish, "en", "auto"), "en");
-        // 2. Empty / `auto` / unknown request falls back to the remembered value.
-        assert_eq!(resolve_quick_source("hello world", "", "sv"), "sv");
-        assert_eq!(resolve_quick_source("hello world", "auto", "sv"), "sv");
-        assert_eq!(resolve_quick_source("hello world", "xx", "sv"), "sv");
-        // 3. `auto` in the remembered setting runs the offline detector.
-        assert_eq!(resolve_quick_source(swedish, "", "auto"), "sv");
-        assert_eq!(resolve_quick_source(swedish, "auto", "auto"), "sv");
-        // A corrupted remembered value falls back to detection, not a panic.
-        assert_eq!(resolve_quick_source(swedish, "auto", "nonsense"), "sv");
-        // Never `auto`, always a concrete SOURCE_LANGS code.
-        for (text, requested, remembered) in [
-            ("", "", "auto"),
-            ("hello", "auto", "auto"),
-            ("中文", "", "auto"),
-            (swedish, "auto", "auto"),
-        ] {
-            let code = resolve_quick_source(text, requested, remembered);
-            assert!(crate::settings::SOURCE_LANGS.contains(&code), "code={code}");
-            assert_ne!(code, "auto");
-        }
     }
 
     #[test]

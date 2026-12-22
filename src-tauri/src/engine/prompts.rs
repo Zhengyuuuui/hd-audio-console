@@ -16,11 +16,6 @@ use crate::engine::EngineError;
 /// Free-form summary/explanation prompts get this much input at most.
 pub const ASSIST_MAX_CHARS: usize = 8_000;
 
-/// Hard input cap of the quick-translate panel. The panel is meant for short
-/// snippets, but paste happens: the text is truncated (never rejected) so a
-/// large paste still translates predictably and history entries stay bounded.
-pub const QUICK_MAX_TEXT_CHARS: usize = 20_000;
-
 /// Built-in English default prompts. `{target}` / `{language}` are replaced by
 /// the target language name; `{answer}` is replaced by the user's local answer
 /// language (see [`Settings::effective_language`](crate::settings::Settings::effective_language)).
@@ -32,18 +27,6 @@ pub const QUICK_MAX_TEXT_CHARS: usize = 20_000;
 /// Pronunciations (English IPA / Chinese pinyin) come from the model itself;
 /// there is no separate offline dictionary service.
 pub const DEFAULT_TRANSLATE_PROMPT: &str = "You are a professional translator. Translate the user's text into {target}. Write the entire translation in {target}. Output only the translation: no explanations, labels, notes or source text. Preserve paragraphs, lists, Markdown structure, code and placeholders; leave code and placeholders unchanged.";
-
-/// System prompt of the quick-translate panel for paragraphs / sentences
-/// (`quick.prompt` empty). The source language is resolved by the shell (explicit
-/// setting or offline detection) and rendered into `{source}`; the model only
-/// translates the whole input and keeps the structure.
-pub const DEFAULT_QUICK_TRANSLATE_PROMPT: &str = "You are a professional translator. Translate the user's text from {source} into {target}. The source language is a best-effort detection: still translate naturally when the text mixes languages. Write the entire translation in {target}. Output only the translation: no explanations, labels, notes or source text. Preserve paragraphs, lists, Markdown structure, code fences, inline code and placeholders; leave code and placeholders unchanged.";
-
-/// System prompt of the quick-translate panel for a single word or short term
-/// (`quick.wordLookupPrompt` empty). Mirrors the ordinary dictionary lookup,
-/// but names both languages so pronunciation/meanings are produced for the exact
-/// language pair the user selected.
-pub const DEFAULT_QUICK_WORD_TRANSLATE_PROMPT: &str = "You are a careful dictionary assistant. The input is a single word or a short fixed term in {source}. Answer in compact Markdown in {target} with: the headword, its pronunciation (IPA for alphabetic languages, Hanyu Pinyin with tone marks for Chinese, kana reading for Japanese), its part of speech and at most 3 common meanings, plus optionally one short example in {target}. Never invent a meaning or a pronunciation. If the word looks misspelled, first say it may be misspelled and ask whether the user meant a correct spelling. Do not translate the whole input as a sentence and do not add background or usage essays.";
 
 /// Default system prompt for the R4 quick-chat mini window. The answer
 /// language reply instruction is appended at request time.
@@ -214,7 +197,7 @@ pub fn resolve_auto_target_lang(text: &str, ui_lang: &str) -> String {
     } else {
         "zh"
     };
-    let detected = crate::quicktranslate::detect_source_lang(text);
+    let detected = crate::langdetect::detect_source_lang(text);
     if detected == ui {
         "en".to_string()
     } else {
@@ -357,66 +340,6 @@ pub fn translate_messages(text: &str, target_lang: &str, custom_prompt: &str) ->
         .replace("{language}", &language);
     if !has_placeholder {
         system.push_str(&format!("\n\nTarget language: {language}."));
-    }
-    (system, text.to_string())
-}
-
-/// Prompt mode metadata for the quick panel. Translation now uses one prompt
-/// for every input shape; the classification is kept for logging/backwards
-/// compatibility only. The classification
-/// reuses [`single_word_kind`] (input shape only, never spelling validation), so
-/// the panel and the picker agree on what counts as a "word".
-pub fn quick_prompt_mode(text: &str) -> &'static str {
-    if single_word_kind(text).is_some() {
-        "word"
-    } else {
-        "paragraph"
-    }
-}
-
-/// Builds the quick-translate panel messages (contract §4/§"提示词").
-///
-/// `source_lang` may be `auto`/empty: the shell then resolves it with the
-/// offline detector ([`crate::quicktranslate::resolve_source_lang`]) so the
-/// resolved source is always concrete. Every input uses the single
-/// `paragraph_prompt` (or [`DEFAULT_QUICK_TRANSLATE_PROMPT`]); `_word_prompt`
-/// is retained in the signature for callers but intentionally ignored.
-///
-/// Both prompts support `{source}` / `{target}` placeholders (English language
-/// names, e.g. `Swedish`, `Simplified Chinese`); the legacy `{language}` is kept
-/// as an alias for `{target}`. A custom prompt without a target placeholder gets
-/// an explicit `Target language: ...` suffix (and a word prompt without a source
-/// placeholder gets a `Source language: ...` suffix) so the selection still
-/// takes effect.
-pub fn quick_translate_messages(
-    text: &str,
-    source_lang: &str,
-    target_lang: &str,
-    paragraph_prompt: &str,
-    _word_prompt: &str,
-) -> (String, String) {
-    let source_code = crate::quicktranslate::resolve_source_lang(text, source_lang);
-    let source_name = language_name(source_code);
-    let target_name = language_name(target_lang);
-    let word_mode = quick_prompt_mode(text) == "word";
-    let custom_prompt = paragraph_prompt;
-    let custom_prompt = custom_prompt.trim();
-    let template = if custom_prompt.is_empty() {
-        DEFAULT_QUICK_TRANSLATE_PROMPT
-    } else {
-        custom_prompt
-    };
-    let has_source = template.contains("{source}");
-    let has_target = template.contains("{target}") || template.contains("{language}");
-    let mut system = template
-        .replace("{source}", &source_name)
-        .replace("{target}", &target_name)
-        .replace("{language}", &target_name);
-    if !has_target {
-        system.push_str(&format!("\n\nTarget language: {target_name}."));
-    }
-    if word_mode && !has_source {
-        system.push_str(&format!("\n\nSource language: {source_name}."));
     }
     (system, text.to_string())
 }
@@ -846,9 +769,6 @@ pub fn default_prompts() -> serde_json::Value {
         "captureTranslate": DEFAULT_TRANSLATE_PROMPT,
         "captureWordLookup": DEFAULT_WORD_LOOKUP_PROMPT,
         "captureExplain": DEFAULT_EXPLAIN_IMAGE_PROMPT,
-        // Quick-translate panel (contract §4 `promptDefault`).
-        "quickTranslate": DEFAULT_QUICK_TRANSLATE_PROMPT,
-        "quickTranslateWordLookup": DEFAULT_QUICK_WORD_TRANSLATE_PROMPT,
         // Quick-chat mini window system prompt (chat.systemPrompt).
         "chatSystem": DEFAULT_CHAT_PROMPT,
     })
@@ -1003,15 +923,8 @@ mod tests {
         assert_eq!(defaults["captureTranslate"], DEFAULT_TRANSLATE_PROMPT);
         assert_eq!(defaults["captureWordLookup"], DEFAULT_WORD_LOOKUP_PROMPT);
         assert_eq!(defaults["captureExplain"], DEFAULT_EXPLAIN_IMAGE_PROMPT);
-        // Quick-translate panel (`quick_ready`'s prompts; schema v10 adds the
-        // word prompt).
-        assert_eq!(defaults["quickTranslate"], DEFAULT_QUICK_TRANSLATE_PROMPT);
-        assert_eq!(
-            defaults["quickTranslateWordLookup"],
-            DEFAULT_QUICK_WORD_TRANSLATE_PROMPT
-        );
         assert_eq!(defaults["chatSystem"], DEFAULT_CHAT_PROMPT);
-        assert_eq!(defaults.as_object().unwrap().len(), 11);
+        assert_eq!(defaults.as_object().unwrap().len(), 9);
     }
 
     #[test]
@@ -1056,90 +969,6 @@ mod tests {
         ] {
             assert_eq!(language_name(code), name, "wrong name for {code}");
         }
-    }
-
-    #[test]
-    fn quick_translate_prompts_are_english_and_render_source_target() {
-        assert!(DEFAULT_QUICK_TRANSLATE_PROMPT.starts_with("You are"));
-        assert!(DEFAULT_QUICK_TRANSLATE_PROMPT.contains("{source}"));
-        assert!(DEFAULT_QUICK_TRANSLATE_PROMPT.contains("{target}"));
-        assert!(DEFAULT_QUICK_TRANSLATE_PROMPT.contains("Output only the translation"));
-        assert!(DEFAULT_QUICK_TRANSLATE_PROMPT.contains("Markdown"));
-        assert!(DEFAULT_QUICK_WORD_TRANSLATE_PROMPT.starts_with("You are"));
-        assert!(DEFAULT_QUICK_WORD_TRANSLATE_PROMPT.contains("{source}"));
-        assert!(DEFAULT_QUICK_WORD_TRANSLATE_PROMPT.contains("{target}"));
-        assert!(DEFAULT_QUICK_WORD_TRANSLATE_PROMPT.contains("pronunciation"));
-        assert!(DEFAULT_QUICK_WORD_TRANSLATE_PROMPT.contains("at most 3 common meanings"));
-        assert_eq!(QUICK_MAX_TEXT_CHARS, 20_000);
-
-        // Paragraph text (sentence frame) → paragraph prompt; `auto` source is
-        // resolved by the offline detector (Swedish regression case).
-        let paragraph = "Hej! Det är en verkligen underbar dag.";
-        let (system, user) = quick_translate_messages(paragraph, "auto", "zh", "", "");
-        assert_eq!(
-            system,
-            DEFAULT_QUICK_TRANSLATE_PROMPT
-                .replace("{source}", "Swedish")
-                .replace("{target}", "Simplified Chinese")
-        );
-        assert_eq!(user, paragraph);
-        assert_eq!(quick_prompt_mode(paragraph), "paragraph");
-
-        // A single word now uses the same translation prompt; explicit `sv`
-        // source is still rendered from the template placeholders.
-        let (system, user) = quick_translate_messages("häst", "sv", "en", "", "");
-        assert_eq!(
-            system,
-            DEFAULT_QUICK_TRANSLATE_PROMPT
-                .replace("{source}", "Swedish")
-                .replace("{target}", "English")
-        );
-        assert_eq!(user, "häst");
-        assert_eq!(quick_prompt_mode("häst"), "word");
-        // The classification remains metadata only.
-        assert_eq!(quick_prompt_mode("银行"), "word");
-        assert_eq!(quick_prompt_mode("good morning"), "paragraph");
-
-        // Custom paragraph prompt: trimmed, both placeholders rendered.
-        let (system, _) = quick_translate_messages(
-            "This is a normal sentence for testing.",
-            "en",
-            "de",
-            "  Translate from {source} to {target} only.  ",
-            "",
-        );
-        assert_eq!(system, "Translate from English to German only.");
-        // A custom prompt without a placeholder still gets an explicit target.
-        let (system, _) = quick_translate_messages(
-            "This is a normal sentence for testing.",
-            "en",
-            "fr",
-            "Translate only.",
-            "",
-        );
-        assert_eq!(system, "Translate only.\n\nTarget language: French.");
-        // The legacy word_prompt argument is ignored: a word still uses the
-        // single default translation prompt.
-        let (system, _) = quick_translate_messages("häst", "sv", "en", "", "Give 3 meanings.");
-        assert_eq!(
-            system,
-            DEFAULT_QUICK_TRANSLATE_PROMPT
-                .replace("{source}", "Swedish")
-                .replace("{target}", "English")
-        );
-        // The legacy `{language}` placeholder still means the target language.
-        let (system, _) = quick_translate_messages(
-            "This is a normal sentence for testing.",
-            "en",
-            "ja",
-            "Translate into {language}.",
-            "",
-        );
-        assert_eq!(system, "Translate into Japanese.");
-        // The quick path never uses the ordinary or the picker word-lookup default.
-        assert_ne!(system, DEFAULT_WORD_LOOKUP_PROMPT);
-        assert_ne!(system, DEFAULT_TRANSLATE_PROMPT);
-        assert_ne!(system, DEFAULT_QUICK_TRANSLATE_PROMPT);
     }
 
     #[test]

@@ -19,7 +19,7 @@ use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::window::Color;
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
-use crate::selection::PickerPayload;
+use crate::picker::PickerPayload;
 use crate::state::AppState;
 use crate::win32;
 
@@ -156,7 +156,7 @@ pub fn handle_picker_blur(app: &tauri::AppHandle) {
         return;
     }
     if let Some(state) = state(app) {
-        if state.selection.is_panel_pinned() || state.selection.is_panel_open() {
+        if state.picker.is_panel_pinned() || state.picker.is_panel_open() {
             return;
         }
     }
@@ -294,8 +294,8 @@ pub fn show_picker(app: &tauri::AppHandle, payload: &PickerPayload) -> bool {
     // user chose a panel-opening tool from the transient toolbar.
     if let Some(state) = state(app) {
         state.abort_translate();
-        state.selection.set_panel_pinned(false);
-        state.selection.set_picker_visible(true);
+        state.picker.set_panel_pinned(false);
+        state.picker.set_picker_visible(true);
         state.log.info(&format!(
             "picker shown at physical=({x},{y}) size={width}x{height} scale={scale:.3} \
              anchor=({}, {}) placement={placement} text_chars={} reused={was_visible}",
@@ -322,8 +322,8 @@ pub fn show_toolbar(app: &tauri::AppHandle, payload: &PickerPayload) -> bool {
         return false;
     };
     if let Some(state) = state(app) {
-        state.selection.set_picker_visible(true);
-        state.selection.set_toolbar_visible(true);
+        state.picker.set_picker_visible(true);
+        state.picker.set_toolbar_visible(true);
         state.log.info(&format!(
             "picker toolbar shown at physical=({x},{y}) size={width}x{height} scale={scale:.3} \
              anchor=({}, {}) placement={placement} text_chars={} reused={was_visible}",
@@ -355,8 +355,8 @@ pub fn hide_toolbar(app: &tauri::AppHandle) -> bool {
         serde_json::json!({}),
     );
     if let Some(state) = state(app) {
-        state.selection.set_toolbar_visible(is_toolbar_visible(app));
-        state.selection.set_picker_visible(is_picker_visible(app));
+        state.picker.set_toolbar_visible(is_toolbar_visible(app));
+        state.picker.set_picker_visible(is_picker_visible(app));
     }
     was_visible
 }
@@ -380,9 +380,9 @@ pub fn hide_picker(app: &tauri::AppHandle) -> bool {
     *lock(&PENDING) = None;
     let _ = app.emit_to(PICKER_LABEL, EVENT_PICKER_HIDDEN, serde_json::json!({}));
     if let Some(state) = state(app) {
-        state.selection.set_panel_open(false);
-        state.selection.set_picker_visible(false);
-        state.selection.set_panel_pinned(false);
+        state.picker.set_panel_open(false);
+        state.picker.set_picker_visible(false);
+        state.picker.set_panel_pinned(false);
         state.abort_translate();
         if was_visible {
             state.log.info("picker hidden");
@@ -572,7 +572,7 @@ fn state(app: &tauri::AppHandle) -> Option<tauri::State<'_, std::sync::Arc<AppSt
 /// picker/settings stay open and ordinary input must not dismiss them.
 fn capture_active(app: &tauri::AppHandle) -> bool {
     state(app)
-        .map(|state| state.selection.is_capture_active())
+        .map(|state| state.picker.is_capture_active())
         .unwrap_or(false)
 }
 

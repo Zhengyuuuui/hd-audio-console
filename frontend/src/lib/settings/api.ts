@@ -72,11 +72,7 @@ export interface SettingsApi {
   openExternal(url: string): Promise<ApiResult>;
   setStartAtLogin(enabled: boolean): Promise<ApiResult>;
   setCaptureHotkey(shortcut: string): Promise<HotkeyResult>;
-  setQuickHotkey(shortcut: string): Promise<HotkeyResult>;
   setChatHotkey(shortcut: string): Promise<HotkeyResult>;
-  setNotesHotkey(shortcut: string): Promise<HotkeyResult>;
-  setRecordHotkey(shortcut: string): Promise<HotkeyResult>;
-  clearQuickHistory(): Promise<ApiResult>;
   checkUpdate(): Promise<UpdateCheckResult>;
   installUpdate(): Promise<ApiResult>;
   notifyUpdateAvailable(version: string): Promise<ApiResult>;
@@ -186,28 +182,10 @@ const api: SettingsApi = {
       shortcut: String(shortcut ?? ""),
     }) as Promise<HotkeyResult>,
 
-  setQuickHotkey: (shortcut) =>
-    invokeSafe("quick_set_hotkey", {
-      shortcut: String(shortcut ?? ""),
-    }) as Promise<HotkeyResult>,
-
   setChatHotkey: (shortcut) =>
     invokeSafe("chat_set_hotkey", {
       shortcut: String(shortcut ?? ""),
     }) as Promise<HotkeyResult>,
-
-  setNotesHotkey: (shortcut) =>
-    invokeSafe("notes_set_hotkey", {
-      shortcut: String(shortcut ?? ""),
-    }) as Promise<HotkeyResult>,
-
-  setRecordHotkey: (shortcut) =>
-    invokeSafe("record_set_hotkey", {
-      shortcut: String(shortcut ?? ""),
-    }) as Promise<HotkeyResult>,
-
-  clearQuickHistory: () =>
-    invokeSafe("quick_history_clear", {}) as Promise<ApiResult>,
 
   checkUpdate: () => invokeSafe("check_update", {}) as Promise<UpdateCheckResult>,
 

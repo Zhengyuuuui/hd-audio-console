@@ -6,20 +6,13 @@ import { defineConfig } from "vite";
 const root = fileURLToPath(new URL(".", import.meta.url));
 const entries = [
   "index",
+  "agent",
   "picker",
-  "quicktranslate",
   "chat",
-  "notes",
   "capture",
   "longshot",
   "longshot-bar",
   "pin",
-  "record-bar",
-  "record-click",
-  "record-frame",
-  "record-preview",
-  "record-select",
-  "record-start",
 ];
 
 export default defineConfig(({ command }) => {

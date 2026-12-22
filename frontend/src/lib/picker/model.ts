@@ -6,7 +6,6 @@
  */
 import type { TranslateFunction } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n/languages";
-import { detectSourceLang } from "@/lib/quick/model";
 
 export type PickerSurface = "panel" | "toolbar";
 export type PickerLocale = "zh" | "en";
@@ -888,4 +887,78 @@ export function skillOpensPanel(skill: string, meta: PickerSkillMeta): boolean {
     return false;
   }
   return meta.kind !== "image";
+}
+
+// ---------------------------------------------------------------------------
+// Source-language helpers (moved from the retired quick-translate panel)
+// ---------------------------------------------------------------------------
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** Extra common source languages beyond the 38 target languages. */
+export const EXTRA_SOURCE_LANGS = [
+  "sv", "no", "da", "fi", "el", "hu", "ro", "sk", "sl", "hr", "sr", "lt",
+  "lv", "et", "is", "bg", "be", "az", "uz", "ka", "hy", "sq", "ca", "cy",
+  "ga", "mt", "af", "sw",
+] as const;
+
+export interface LanguageOption {
+  value: string;
+  label: string;
+}
+
+/** Resolve `language.<code>` in the active pack with legacy fallbacks. */
+export function languageName(t: Translate, raw: unknown, fallback?: string): string {
+  const code = String(raw == null ? "" : raw).trim();
+  if (!code) return "";
+  const key = `language.${code.toLowerCase()}`;
+  const value = t(key);
+  if (value !== key) return value;
+  const base = LANGUAGES.find((language) => language.value === code.toLowerCase())?.label;
+  return fallback ?? base ?? code;
+}
+
+export function translateLabel(t: Translate, key: string): string {
+  const value = t(key);
+  return value === key ? key.split(".").pop() || key : value;
+}
+
+/** auto + the 38 project languages + the extra common source codes, deduped. */
+export function buildSourceLanguages(t: Translate): LanguageOption[] {
+  const result: LanguageOption[] = [{ value: "auto", label: translateLabel(t, "quick.lang.auto") }];
+  const seen = new Set(["auto"]);
+  for (const language of LANGUAGES) {
+    if (!language.value || seen.has(language.value)) continue;
+    seen.add(language.value);
+    result.push({ value: language.value, label: languageName(t, language.value, language.label) });
+  }
+  for (const code of EXTRA_SOURCE_LANGS) {
+    if (seen.has(code)) continue;
+    seen.add(code);
+    result.push({ value: code, label: languageName(t, code) });
+  }
+  return result;
+}
+
+export function normalizeSourceLang(
+  raw: unknown,
+  sourceLanguages: readonly LanguageOption[]
+): string {
+  const value = String(raw == null ? "" : raw).trim();
+  if (!value) return "auto";
+  return sourceLanguages.some((language) => language.value === value) ? value : "auto";
+}
+
+/** Mirrors Rust `langdetect::detect_source_lang`'s script heuristic. */
+export function detectSourceLang(text: unknown): string {
+  const value = String(text == null ? "" : text);
+  if (/[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/.test(value)) return "ja";
+  if (/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(value)) return "zh";
+  if (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(value)) return "ko";
+  if (/[\u0400-\u04ff]/.test(value)) return "ru";
+  if (/[\u0600-\u06ff\u0750-\u077f]/.test(value)) return "ar";
+  if (/[\u0e00-\u0e7f]/.test(value)) return "th";
+  if (/[\u0900-\u097f]/.test(value)) return "hi";
+  if (/[\u0590-\u05ff]/.test(value)) return "he";
+  return "en";
 }

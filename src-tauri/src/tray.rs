@@ -22,6 +22,7 @@ pub const TRAY_ID: &str = "lexora-tray";
 
 const MENU_SHOW_SETTINGS: &str = "lexora:show-settings";
 const MENU_QUICK_CHAT: &str = "lexora:quick-chat";
+const MENU_AGENT: &str = "lexora:agent";
 const MENU_QUIT: &str = "lexora:quit";
 
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +30,7 @@ struct TrayLabels {
     tooltip: &'static str,
     show_settings: &'static str,
     quick_chat: &'static str,
+    agent: &'static str,
     quit: &'static str,
 }
 
@@ -38,6 +40,7 @@ fn labels_for(english: bool) -> TrayLabels {
             tooltip: "HD Audio Console — Audio devices & effects",
             show_settings: "Open control panel",
             quick_chat: "Quick panel",
+            agent: "Agent",
             quit: "Quit HD Audio Console",
         }
     } else {
@@ -45,6 +48,7 @@ fn labels_for(english: bool) -> TrayLabels {
             tooltip: "HD Audio 控制面板 — 音频设备与音效",
             show_settings: "打开控制面板",
             quick_chat: "快捷面板",
+            agent: "智能体",
             quit: "退出 HD Audio 控制面板",
         }
     }
@@ -123,17 +127,19 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let labels = labels_for(tray_english(app));
 
     let quick_chat = MenuItem::with_id(app, MENU_QUICK_CHAT, labels.quick_chat, chat_enabled, None::<&str>)?;
+    let agent = MenuItem::with_id(app, MENU_AGENT, labels.agent, true, None::<&str>)?;
     let show_settings = MenuItem::with_id(app, MENU_SHOW_SETTINGS, labels.show_settings, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, MENU_QUIT, labels.quit, true, None::<&str>)?;
 
-    Menu::with_items(app, &[&quick_chat, &show_settings, &separator, &quit])
+    Menu::with_items(app, &[&quick_chat, &agent, &show_settings, &separator, &quit])
 }
 
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         MENU_SHOW_SETTINGS => crate::windows::show_settings(app),
         MENU_QUICK_CHAT => crate::chat::show(app),
+        MENU_AGENT => crate::agent::toggle(app),
         MENU_QUIT => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 state.log.info("quit requested from tray");

@@ -228,7 +228,7 @@ useEffect(() => {
               <h1
                 key={section}
                 id="workspace-title"
-                className={section === "overview" ? "sr-only" : "st-topbar-h1"}
+                className="st-topbar-h1"
               >
                 {t(meta.titleKey)}
               </h1>

@@ -6,18 +6,11 @@
     "settings",
     "picker",
     "picker-toolbar",
-    "quicktranslate",
     "chat",
-    "notes",
+    "agent",
     "capture-*",
     "pin-*",
-    "longshot",
-    "record-bar",
-    "record-frame",
-    "record-click",
-    "record-preview",
-    "record-select",
-    "record-start"
+    "longshot"
   ],
   "permissions": [
     "core:default",

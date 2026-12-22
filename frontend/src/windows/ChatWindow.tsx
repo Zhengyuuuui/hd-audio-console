@@ -418,6 +418,11 @@ function ChatBody({
         setLoadError(false);
         if (result.settings) {
           if (typeof result.settings.pinned === "boolean") setPinned(result.settings.pinned);
+          if (typeof result.settings.opacity === "number") {
+            document
+              .querySelector<HTMLElement>(".cx-shell")
+              ?.style.setProperty("--chat-opacity", String(result.settings.opacity));
+          }
         }
         if (result.provider) setProvider(result.provider);
         if (Array.isArray(result.providers)) setProviderOptions(result.providers);
