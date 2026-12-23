@@ -10,23 +10,21 @@
 //! This file owns the process lifecycle: plugins (single instance first),
 //! startup, window events, autostart synchronization and shutdown cleanup.
 
+mod agent;
 mod autostart;
 mod capture;
 mod capture_hover;
 mod chat;
 mod commands;
 mod engine;
+mod langdetect;
 mod locale;
 mod logger;
 mod longshot;
-mod notes;
 mod notification;
 mod paths;
 mod pin;
-mod quicktranslate;
-mod record;
-mod record_audio;
-mod selection;
+mod picker;
 mod secrets;
 mod settings;
 mod state;
@@ -105,7 +103,7 @@ fn main() {
                         "picker": { "enabled": false },
                         "quick": { "enabled": false }
                     })) {
-                        Ok(settings) => state.selection.apply_settings(&settings),
+                        Ok(_settings) => {}
                         Err(error) => {
                             log.warn(&format!("startup feature clamp failed: {error}"))
                         }
@@ -135,6 +133,7 @@ fn main() {
             // settings normalization also forces those features off.
             crate::capture::start_hotkey_listener(app.handle().clone());
             crate::chat::start_hotkey_listener(app.handle().clone());
+            crate::agent::start_hotkey_listener(app.handle().clone());
             crate::updater::start_automatic_update_checker(app.handle().clone());
 
             // The picker/settings windows are shown and hidden all the time; a
@@ -224,19 +223,9 @@ fn main() {
                     api.prevent_close();
                     windows::hide_toolbar(window.app_handle());
                 }
-                crate::quicktranslate::QUICK_LABEL => {
-                    // Title-bar close / Alt+F4 only hides the panel; the app is
-                    // tray-resident and the hotkey brings it back (contract §2).
-                    api.prevent_close();
-                    crate::quicktranslate::hide(window.app_handle());
-                }
                 crate::chat::CHAT_LABEL => {
                     api.prevent_close();
                     crate::chat::hide(window.app_handle());
-                }
-                crate::notes::NOTES_LABEL => {
-                    api.prevent_close();
-                    crate::notes::hide(window.app_handle());
                 }
                 label if label.starts_with(crate::pin::PIN_PREFIX) => {
                     // A pinned window is closed through `pin_close` (buttons,
@@ -273,25 +262,11 @@ fn main() {
                         windows::hide_capture_windows(app);
                     }
                 }
-                label if crate::record::is_record_window(label) => {
-                    // Reusable recording windows are hidden, never destroyed;
-                    // Alt+F4 on the selection overlay counts as cancel.
-                    api.prevent_close();
-                    crate::record::on_window_close(window.app_handle(), label);
-                }
                 _ => {}
             },
             WindowEvent::Destroyed => {
-                if window.label() == crate::quicktranslate::QUICK_LABEL {
-                    // Never leave a quick-translate stream running behind a
-                    // destroyed panel.
-                    crate::quicktranslate::handle_destroyed(window.app_handle());
-                }
                 if window.label() == crate::chat::CHAT_LABEL {
                     crate::chat::handle_destroyed(window.app_handle());
-                }
-                if window.label() == crate::notes::NOTES_LABEL {
-                    crate::notes::handle_destroyed(window.app_handle());
                 }
                 if let Some(id) = crate::pin::pin_id_from_label(window.label()) {
                     crate::pin::forget(id);
@@ -387,38 +362,12 @@ fn main() {
             commands::picker_status,
             commands::picker_disable_in_app,
             commands::picker_disable_tool,
-            commands::quick_ready,
-            commands::quick_open,
-            commands::quick_hide,
-            commands::quick_resize,
-            commands::quick_drag_panel,
-            commands::quick_pin,
-            commands::quick_set_hotkey,
-            commands::quick_set_source_lang,
-            commands::quick_set_target_lang,
-            commands::quick_translate,
-            commands::quick_abort_translate,
             commands::chat_ready,
             commands::chat_open,
             commands::chat_hide,
             commands::chat_drag_panel,
             commands::chat_set_pinned,
             commands::chat_set_hotkey,
-            commands::notes_set_hotkey,
-            commands::notes_show,
-            commands::notes_hide,
-            notes::notes_list,
-            notes::notes_read,
-            notes::notes_create,
-            notes::notes_save,
-            notes::notes_rename,
-            notes::notes_delete,
-            notes::notes_set_favorite,
-            notes::notes_set_style,
-            notes::notes_create_folder,
-            notes::notes_delete_folder,
-            notes::notes_move,
-            notes::notes_reorder,
             commands::chat_open_settings,
             commands::chat_copy,
             commands::chat_save_session,
@@ -433,32 +382,17 @@ fn main() {
             commands::tools_tts,
             commands::chat_send,
             commands::chat_abort,
-            commands::quick_history_list,
-            commands::quick_history_delete,
-            commands::quick_history_clear,
-            commands::quick_copy,
-            commands::quick_open_settings,
-            record::record_status,
-            record::record_install_ffmpeg,
-            record::record_sources,
-            record::record_choose_dir,
-            record::record_begin_region_select,
-            record::record_region_context,
-            record::record_region_hover_at,
-            record::record_region_result,
-            record::record_region_cancel,
-            record::record_start,
-            record::record_open_start,
-            record::record_start_close,
-            record::record_start_set_height,
-            record::record_start_set_hit_regions,
-            record::record_stop,
-            record::record_state,
-            record::record_last_session,
-            record::record_delete_session,
-            record::record_open_folder,
-            record::record_preview_close,
-            record::record_set_hotkey
+            commands::agent_ready,
+            commands::agent_open,
+            commands::agent_hide,
+            commands::agent_new_session,
+            commands::agent_select_session,
+            commands::agent_delete_session,
+            commands::agent_rename_session,
+            commands::agent_set_workspace,
+            commands::agent_pick_workspace,
+            commands::agent_send,
+            commands::agent_abort,
         ])
         .build(tauri::generate_context!())
         .expect("error while building HD Audio Console");
@@ -604,8 +538,8 @@ fn cleanup(app: &AppHandle) {
     state.set_quitting();
     state.abort_translate();
     state.abort_chat();
-    crate::record::shutdown(app);
-    state.selection.set_picker_visible(false);
+    state.abort_agent();
+    state.picker.set_picker_visible(false);
     let pinned = crate::pin::pin_count();
     if pinned > 0 {
         state

@@ -35,7 +35,6 @@ reqwest = { version = "0.12", features = ["json", "stream"] }
 futures-util = "0.3"
 regex = "1"
 urlencoding = "2"
-rdev = "0.5"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
 # Screenshot capture + on-device OCR + screenshot tools. `wgc` captures through
@@ -51,7 +50,6 @@ native-ocr = "0.2"
 # loopback when an output device is opened as an input stream, so system sound
 # and microphones share one capture path. No GPL binary is bundled; video is
 # encoded by the user's FFmpeg (libx264/AAC).
-cpal = "0.18.2"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Storage_FileSystem",

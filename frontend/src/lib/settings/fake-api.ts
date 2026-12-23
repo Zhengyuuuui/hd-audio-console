@@ -5,7 +5,6 @@
  * into `<SettingsWindow api={fake} />`.
  */
 import { deepMerge, type PlainObject } from "./constants";
-import { DEFAULT_RECORD_SETTINGS } from "@/lib/record/types";
 import type {
   ApiResult,
   CatalogEntry,
@@ -277,6 +276,7 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
         hotkey: "Alt+Space",
         systemPrompt: "",
         pinned: true,
+        opacity: 1,
         instructions: ["translate", "polish", "summarize", "explain", "code"].map((id) => ({
           id,
           name: "",
@@ -285,7 +285,28 @@ export function createDefaultState(locale: Locale = "zh"): StatePayload {
           enabled: true,
         })),
       },
-      record: { ...DEFAULT_RECORD_SETTINGS },
+      record: {
+        hotkey: "Alt+Q",
+        sourceKind: "monitor",
+        sourceId: "",
+        sourceLabel: "",
+        fps: 30,
+        resolution: "source",
+        quality: "balanced",
+        audioMode: "system",
+        microphoneEnabled: true,
+        systemAudioEnabled: true,
+        microphoneId: "",
+        showCursor: true,
+        showRecordingFrame: true,
+        showStatusCapsule: true,
+        clickEffects: true,
+        autoFocus: true,
+        focusStrength: "standard",
+        countdownSecs: 3,
+        outputDir: "",
+        ffmpegPath: "",
+      },
       notes: { hotkey: "Alt+R" },
       tools: {
         webProvider: "deepseek",
@@ -566,16 +587,6 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
       return { ok: true, shortcut: saved };
     },
 
-    async setQuickHotkey(shortcut): Promise<HotkeyResult> {
-      record("quick_set_hotkey", { shortcut });
-      const hook = options.hotkeyHook?.("quick", shortcut);
-      if (hook && hook.ok === false) return hook;
-      const saved = hook?.shortcut || shortcut;
-      current.settings.quick.hotkey = saved;
-      for (const listener of Array.from(listeners.state)) listener(clone(current));
-      return { ok: true, shortcut: saved };
-    },
-
     async setChatHotkey(shortcut): Promise<HotkeyResult> {
       record("chat_set_hotkey", { shortcut });
       const hook = options.hotkeyHook?.("chat", shortcut);
@@ -584,34 +595,6 @@ export function createFakeSettingsApi(options: FakeSettingsApiOptions = {}): Fak
       current.settings.chat.hotkey = saved;
       for (const listener of Array.from(listeners.state)) listener(clone(current));
       return { ok: true, shortcut: saved };
-    },
-
-    async setRecordHotkey(shortcut): Promise<HotkeyResult> {
-      record("record_set_hotkey", { shortcut });
-      const hook = options.hotkeyHook?.("record", shortcut);
-      if (hook && hook.ok === false) return hook;
-      const saved = hook?.shortcut || shortcut;
-      current.settings.record = {
-        ...(current.settings.record ?? DEFAULT_RECORD_SETTINGS),
-        hotkey: saved,
-      };
-      for (const listener of Array.from(listeners.state)) listener(clone(current));
-      return { ok: true, shortcut: saved };
-    },
-
-    async setNotesHotkey(shortcut): Promise<HotkeyResult> {
-      record("notes_set_hotkey", { shortcut });
-      const hook = options.hotkeyHook?.("notes", shortcut);
-      if (hook && hook.ok === false) return hook;
-      const saved = hook?.shortcut || shortcut;
-      current.settings.notes = { ...(current.settings.notes ?? { hotkey: "Alt+R" }), hotkey: saved };
-      for (const listener of Array.from(listeners.state)) listener(clone(current));
-      return { ok: true, shortcut: saved };
-    },
-
-    async clearQuickHistory() {
-      record("quick_history_clear");
-      return { ok: true };
     },
 
     async checkUpdate(): Promise<UpdateCheckResult> {

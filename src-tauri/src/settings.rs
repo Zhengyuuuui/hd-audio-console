@@ -43,6 +43,7 @@ pub const DEFAULT_REGION_SHORTCUT: &str = "Win+Shift+X";
 pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+X";
 /// Default global shortcut that toggles screen recording.
 pub const DEFAULT_RECORD_SHORTCUT: &str = "Alt+Q";
+const DEFAULT_AGENT_SHORTCUT: &str = "Ctrl+Alt+A";
 /// Default global shortcut that toggles the quick-notes panel.
 pub const DEFAULT_NOTES_SHORTCUT: &str = "Alt+R";
 /// Target language used by the quick panel when the stored value is missing,
@@ -249,6 +250,9 @@ pub struct Settings {
     /// as Markdown files under `<data-dir>/notes`.
     #[serde(default)]
     pub notes: NotesSettings,
+    /// Local-file agent window preferences.
+    #[serde(default)]
+    pub agent: AgentSettings,
     /// Optional DeepSeek tool services (web search/fetch + TTS, schema `v20`).
     #[serde(default)]
     pub tools: ToolsSettings,
@@ -493,9 +497,16 @@ pub struct ChatSettings {
     pub system_prompt: String,
     /// Remembered "always on top" state of the mini window.
     pub pinned: bool,
+    /// Background opacity of the chat / agent dialog windows (0.6..=1.0).
+    #[serde(default = "default_chat_opacity")]
+    pub opacity: f64,
     /// Slash-triggered quick-chat instructions (built-in presets + custom).
     #[serde(default)]
     pub instructions: Vec<ChatInstruction>,
+}
+
+fn default_chat_opacity() -> f64 {
+    1.0
 }
 
 impl Default for ChatSettings {
@@ -505,7 +516,28 @@ impl Default for ChatSettings {
             hotkey: DEFAULT_CHAT_SHORTCUT.to_string(),
             system_prompt: String::new(),
             pinned: true,
+            opacity: 1.0,
             instructions: default_chat_instructions(),
+        }
+    }
+}
+
+/// Local-file agent window preferences. The agent uses the online provider
+/// and may read/write files and run commands inside `workspace_dir`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AgentSettings {
+    /// Absolute path of the workspace root tools are confined to.
+    pub workspace_dir: String,
+    /// Global hotkey that toggles the agent window.
+    pub hotkey: String,
+}
+
+impl Default for AgentSettings {
+    fn default() -> Self {
+        Self {
+            workspace_dir: String::new(),
+            hotkey: DEFAULT_AGENT_SHORTCUT.to_string(),
         }
     }
 }
@@ -916,6 +948,7 @@ impl Default for Settings {
             capture: CaptureSettings::default(),
             quick: QuickSettings::default(),
             chat: ChatSettings::default(),
+            agent: AgentSettings::default(),
             record: RecordSettings::default(),
             notes: NotesSettings::default(),
             tools: ToolsSettings::default(),
@@ -1493,6 +1526,13 @@ impl Settings {
         if original_version < 16 && self.chat.hotkey == "Ctrl+Alt+Space" {
             self.chat.hotkey = DEFAULT_CHAT_SHORTCUT.to_string();
         }
+        self.chat.opacity = if self.chat.opacity.is_finite() {
+            self.chat.opacity.clamp(0.6, 1.0)
+        } else {
+            1.0
+        };
+        self.agent.hotkey = normalize_agent_shortcut(&self.agent.hotkey);
+        self.agent.workspace_dir = self.agent.workspace_dir.trim().to_string();
         self.chat.system_prompt = truncate(&self.chat.system_prompt, PROMPT_MAX_CHARS);
         let raw_instructions = std::mem::take(&mut self.chat.instructions);
         self.chat.instructions = normalize_chat_instructions(raw_instructions);
@@ -1819,6 +1859,13 @@ pub fn normalize_notes_shortcut(raw: &str) -> String {
     parse_shortcut(raw)
         .map(|shortcut| shortcut.label())
         .unwrap_or_else(|| DEFAULT_NOTES_SHORTCUT.to_string())
+}
+
+/// Normalizes the agent-window hotkey; invalid values fall back to `Ctrl+Alt+A`.
+pub fn normalize_agent_shortcut(raw: &str) -> String {
+    parse_shortcut(raw)
+        .map(|shortcut| shortcut.label())
+        .unwrap_or_else(|| DEFAULT_AGENT_SHORTCUT.to_string())
 }
 
 /// Thread-safe settings holder with atomic persistence.

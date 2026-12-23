@@ -20,7 +20,7 @@ import {
 
 import { useI18n } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n/languages";
-import { buildSourceLanguages, normalizeSourceLang } from "@/lib/quick/model";
+import { buildSourceLanguages, normalizeSourceLang } from "@/lib/picker/model";
 import type { FollowupBlock, PickerController } from "@/lib/picker/controller";
 import { FALLBACK_TARGET_LANG } from "@/lib/picker/model";
 import type { PickerSpeech } from "@/hooks/usePickerSpeech";

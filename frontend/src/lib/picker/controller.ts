@@ -8,7 +8,7 @@
  * cancellation/round/session invariants covered by the legacy test suite.
  */
 import { translate, normalizeLocale, type Locale, type TranslateFunction } from "@/lib/i18n";
-import { buildSourceLanguages, normalizeSourceLang } from "@/lib/quick/model";
+import { buildSourceLanguages, normalizeSourceLang } from "@/lib/picker/model";
 import { animationsEnabled } from "@/lib/motion/preferences";
 
 import {

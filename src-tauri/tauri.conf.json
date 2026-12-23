@@ -88,6 +88,22 @@
         "skipTaskbar": true,
         "dragDropEnabled": false,
         "backgroundColor": "#00000000"
+      },
+      {
+        "label": "agent",
+        "title": "HD Audio 控制面板",
+        "url": "agent.html",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 960,
+        "minHeight": 620,
+        "resizable": true,
+        "decorations": true,
+        "center": true,
+        "visible": false,
+        "focus": true,
+        "dragDropEnabled": true,
+        "skipTaskbar": false
       }
     ],
     "security": {

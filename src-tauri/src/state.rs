@@ -11,8 +11,7 @@ use crate::capture::CaptureService;
 use crate::engine::EngineService;
 use crate::logger::Logger;
 use crate::paths::AppPaths;
-use crate::quicktranslate::HistoryStore;
-use crate::selection::SelectionService;
+use crate::picker::PickerState;
 use crate::settings::SettingsStore;
 
 /// Handle of the translation task currently streaming into the picker.
@@ -29,18 +28,17 @@ pub struct AppState {
     pub log: Logger,
     pub settings: Arc<SettingsStore>,
     pub engine: Arc<EngineService>,
-    pub selection: SelectionService,
+    pub picker: PickerState,
     /// Screenshot sessions + overlay windows (xcap/OCR/vision).
     pub capture: CaptureService,
-    /// Quick-translate history (`<data>/quick-history.json`, contract §5).
-    pub quick_history: HistoryStore,
     /// Quick-chat persisted conversations (`<data>/chat-sessions.json`).
     pub chat_store: crate::chat::ChatStore,
-    /// Screen-recording runtime: single-flight state, preview/last session,
-    /// region-selection context and FFmpeg child ownership.
-    pub record: crate::record::RecordService,
     pub translate_task: Mutex<Option<TranslateTask>>,
     pub chat_task: Mutex<Option<TranslateTask>>,
+    /// Local-file agent persisted conversations (`<data>/agent-sessions.json`).
+    pub agent_store: crate::agent::AgentStore,
+    /// Agent tool-loop task currently running, if any.
+    pub agent_task: Mutex<Option<TranslateTask>>,
     pub started_at: std::time::Instant,
     /// Set when the process is shutting down, so late UI events are skipped.
     pub quitting: AtomicBool,
@@ -69,9 +67,10 @@ impl AppState {
             settings.clone(),
             log.clone(),
         ));
-        let selection = SelectionService::new(settings.clone(), log.clone());
-        let quick_history =
-            HistoryStore::load(paths.data_dir.join(crate::quicktranslate::HISTORY_FILE_NAME));
+        let picker = PickerState::new();
+        let agent_store = crate::agent::AgentStore::load(crate::agent::session_path(
+            &paths.data_dir,
+        ));
         let chat_store = crate::chat::ChatStore::load(
             crate::chat::session_path(&paths.data_dir),
             crate::chat::legacy_session_path(&paths.data_dir),
@@ -81,13 +80,13 @@ impl AppState {
             log,
             settings,
             engine,
-            selection,
+            picker,
             capture: CaptureService::new(),
-            quick_history,
             chat_store,
-            record: crate::record::RecordService::new(),
             translate_task: Mutex::new(None),
             chat_task: Mutex::new(None),
+            agent_store,
+            agent_task: Mutex::new(None),
             started_at: std::time::Instant::now(),
             quitting: AtomicBool::new(false),
         })
@@ -132,6 +131,18 @@ impl AppState {
         }
     }
 
+
+    /// Aborts the running agent tool loop, if any.
+    pub fn abort_agent(&self) {
+        let mut guard = lock(&self.agent_task);
+        if let Some(task) = guard.take() {
+            task.handle.abort();
+            self.log.info(&format!(
+                "agent task aborted: request={}",
+                task.request_id
+            ));
+        }
+    }
 
     pub fn is_quitting(&self) -> bool {
         self.quitting.load(Ordering::Acquire)
